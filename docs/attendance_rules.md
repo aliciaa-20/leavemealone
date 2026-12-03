@@ -28,7 +28,7 @@ a = attended hours, s = scheduled (conducted) hours, t = the line as a fraction.
 - `mustAttend(a, s, t)` = ceil((t x s - a) / (1 - t)): consecutive classes to attend to get back to t; 0 if already there. At a 100% minimum this is **Infinity** (a missed class can never be recovered) and the screens say "out of reach".
 - `afterSkipping(a, s, n)` = a / (s + n).
 - `budget(a, s, R, t)` = floor(a + R - t x (s + R)): classes that can still be missed out of the R already scheduled before a cutoff.
-- `bestCase(a, s, R)` = (a + R) / (s + R): the best possible % if every remaining class is attended.
+- `bestCase(a, s, R)` = (a + R) / (s + R): the best possible % if every remaining class is attended. The Put a bunk budget shows it as the second number ("today -> <cutoff> if you attend all"); the "If you bunk" card goes from it to the % with the picked days missed.
 
 ## 4. Your actual attendance (`Calc.effective`, `Calc.actual`)
 This is what the Overview, the pill, the planner, the toolbar popup and the daily alert show.

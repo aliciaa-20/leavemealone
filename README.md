@@ -24,7 +24,7 @@ Nothing leaves your browser, and it's completely free (unless you feel generous 
 
 - **Where you stand.** Every course and your overall, from the portal's numbers plus the hours you mark, to two decimals like the portal.
 - **Can bunk N, or attend next N.** For every course and the overall, against your own minimum.
-- **Put a bunk.** Pick days on a calendar, see what they cost, and get the best days to bunk. Your plan is saved and never touches your real numbers.
+- **Put a bunk.** Pick days on a calendar (exam weeks and holidays marked), see what they cost and where each course lands by the exam, and get the best days to bunk. Your plan is saved and never touches your real numbers.
 - **Mark absent hours.** Absent, Co-curricular, Medical or Later, one hour at a time or a whole day, on the all-courses page and on each course's own page.
 - **Add what the portal missed.** Extra classes it hasn't counted yet go in by hand.
 - **MSE and ESE plans.** MSE needs 75% in every course; ESE needs 85% overall (you can set your own target).
