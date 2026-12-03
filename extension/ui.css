@@ -544,3 +544,8 @@ body.cue .hero .v { font-size: 44px; }
 @keyframes fadeIn { from { opacity: 0; } }
 .warnbox .rv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); margin-top: var(--s1); }
 .warnbox .rv .link { flex: none; }
+/* timetable page: one compact bar (pill look + a small button) instead of a drawer-width card */
+.ttbar { gap: 10px; padding: 6px 6px 6px 16px; }
+.ttbar:hover { border-color: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: var(--hi), var(--sh-pill); }
+.ttbar:active, .ttbar:hover:active { transform: none; }
+.ttbar .btn { margin-left: 4px; }

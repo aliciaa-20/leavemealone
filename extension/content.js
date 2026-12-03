@@ -818,7 +818,7 @@
     const seen = parseTimetable();
     if (!seen) return;
     const seenKey = JSON.stringify(seen);
-    if (ttSig && seenKey === ttSeen && Date.now() - ttSeenAt < 30000 && host?.isConnected && dock?.querySelector(".panel")) return; // same page as last tick: skip the storage round trip
+    if (ttSig && seenKey === ttSeen && Date.now() - ttSeenAt < 30000 && host?.isConnected && dock?.querySelector(".ttbar")) return; // same page as last tick: skip the storage round trip
     ttSeen = seenKey; ttSeenAt = Date.now();
     const d = await store.get({ timetable: null, timetableSem: null, snapshots: {}, latest: null });
     // The page shows one week. A holiday week has empty days, so a weekday with no classes in view keeps what was saved
@@ -834,11 +834,11 @@
     if (sig === ttSig && host?.isConnected) return;
     await ensureHost();
     ttSig = sig;
-    dock.replaceChildren(h("div", { class: "panel" },
-      h("div", { class: "h3 good" }, "✓ Timetable saved for planning"),
-      h("div", { class: "sub" }, `${count} classes a week. Open Attendance → Put a bunk to use it.`),
-      unknown.length ? h("div", { class: "warnbox" }, h("div", { class: "sub" }, `Not in your attendance table: ${unknown.join(", ")}`)) : null,
-      h("button", { class: "btn solid cta", onclick: () => location.assign("/main/attendence") }, "Put a bunk", ico("right"))));
+    // One compact bar (the pill's look plus a button), not a full drawer-width card: it sits over the timetable.
+    dock.replaceChildren(h("div", { class: `pill ttbar${unknown.length ? " warn" : ""}`, title: unknown.length ? `Not in your attendance table: ${unknown.join(", ")}` : null },
+      h("i"), h("span", {}, "Timetable saved"),
+      h("span", { class: "sub" }, unknown.length ? `${plural(unknown.length, "course")} not in your attendance` : `${count} classes a week`),
+      h("button", { class: "btn solid sm", onclick: () => location.assign("/main/attendence") }, "Put a bunk", ico("right"))));
   }
 
   // ---------------------------------------------------------------- absent details page
@@ -1036,8 +1036,10 @@
       const note = markNote(snap.courses.reduce((n, c) => n + markedHrs(absData.excused[c.code || c.name]?.rows, snap.hasCc), 0), now.courses.reduce((n, c) => n + c.excusedHrs, 0), snap.hasCc);
       const cb = absCourse && base.courses.find((c) => c.key === absCourse.key), cn = absCourse && now.courses.find((c) => c.key === absCourse.key);
       const pc = (c) => Calc.percent(c.attended, c.scheduled);
-      preview = h("div", { class: "it2 main" }, h("div", { class: "row" }, h("span", {}, h("b", {}, "With your marks")), h("span", { class: "big" }, `${bp.toFixed(2)}% to `, h("b", { class: np > bp ? "good" : "" }, `${np.toFixed(2)}%`))),
-        cb && cn ? h("div", { class: "row" }, h("span", { class: "sub" }, "This course"), h("span", { class: "sub" }, `${pc(cb).toFixed(2)}% to `, h("b", { class: pc(cn) > pc(cb) ? "good" : "" }, `${pc(cn).toFixed(2)}%`))) : null,
+      // Each line says what it measures: the big number is the overall (all courses), the small one this course only.
+      preview = h("div", { class: "it2 main" }, h("div", { class: "row" }, h("span", {}, h("b", {}, "With your marks")), h("span", { class: "sub" }, "Portal's % to yours")),
+        h("div", { class: "row" }, h("span", { class: "sub" }, "All courses"), h("span", { class: "big" }, `${bp.toFixed(2)}% to `, h("b", { class: np > bp ? "good" : "" }, `${np.toFixed(2)}%`))),
+        cb && cn ? h("div", { class: "row" }, h("span", { class: "sub" }, "This course only"), h("span", { class: "sub" }, `${pc(cb).toFixed(2)}% to `, h("b", { class: pc(cn) > pc(cb) ? "good" : "" }, `${pc(cn).toFixed(2)}%`))) : null,
         on ? h("p", { class: "sub" }, "Each mark saves straight away. Tap A to undo one. Whole day marks every hour of that day.") : null, on ? legendEl(true) : null, on ? note : null);
     }
     // Hours you marked that the portal has since updated (one course only): confirm they are really present now.
