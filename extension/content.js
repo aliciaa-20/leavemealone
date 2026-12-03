@@ -295,7 +295,7 @@
     const hero = h("div", { class: `hero w-${tn}` },
       h("div", { class: "row" }, heroNum, h("span", { class: "sub" }, `${fmt(o.attended)} / ${o.scheduled}h`)),
       bar(op, threshold),
-      h("p", { class: "sub" }, UI.vibeLead(op, threshold), op >= threshold ? h("b", {}, `${(op - threshold).toFixed(2)} points above`) : h("b", {}, `${(threshold - op).toFixed(2)} points below`), ` your ${threshold}% minimum`),
+      h("p", { class: "sub" }, UI.vibeLead(op, threshold), h("b", {}, op >= threshold ? "above" : "below"), ` your ${threshold}% minimum`),
       h("p", { class: "sub" }, op < threshold ? (Number.isFinite(Calc.mustAttend(o.attended, o.scheduled, t)) ? `Attend the next ${plural(Calc.mustAttend(o.attended, o.scheduled, t), "class")} to get back to ${threshold}%` : `${threshold}% is out of reach now: a missed class stays missed`)
         : Calc.canSkip(o.attended, o.scheduled, t) ? `You can bunk ${plural(Calc.canSkip(o.attended, o.scheduled, t), "class")} and stay above it` : "No bunks left: one more would put you below it"),
       Math.abs(added) > 1e-9 ? h("p", { class: "sub" }, `Includes ${fmt(Math.abs(added))}h you added. The portal shows ${pp.toFixed(2)}%.`) : null,
@@ -385,7 +385,7 @@
       pills(opts, basis, (v) => { A.basis = v; store.set({ bunkBasis: v }); rerender(); }, { label: "Safe means", keyPrefix: "basis" }),
       basis === "end" ? h("div", { class: "opt" },
         h("span", { class: "lab" }, "ESE target, overall (%)"),
-        h("div", { class: "help" }, UI.eseFlag(esePct, Plan.ESE_OVERALL), `Overall % to sit end-sem exams (${Plan.ESE_OVERALL}% by the rules). Each course still needs your ${threshold}% minimum.`),
+        h("div", { class: "help" }, UI.eseFlag(esePct, Plan.ESE_OVERALL), `The rule is ${Plan.ESE_OVERALL}%. Each course still needs ${threshold}%.`),
         h("div", { class: "ctl-r" }, stepper(esePct, { min: Plan.ESE_MIN, max: 100, decimals: 1, label: "ESE target", key: "ese", onchange: (v) => { A.eseTarget = v; store.set({ eseTarget: v }); rerender(); } }))) : null));
     if (A.basis === "mse" && basis === "now") out.push(h("div", { class: "warnbox top" }, h("div", { class: "sub" }, "MSE isn't open for planning (no class days left before it, or it isn't in the calendar), so these are right-now numbers.")));
     if (dropped) out.push(h("div", { class: "sub note" }, `${plural(dropped, "selected day")} after the ${examName} cutoff ${dropped > 1 ? "were" : "was"} removed.`));
@@ -409,10 +409,10 @@
       const names = [...planSel.keys()].sort().map((k) => dayLabel(Cal.parse(k)));
       const list = names.length > 2 ? `${names.length} days` : names.join(" and ");
       const lead = basis !== "now" ? `, you reach ${examName} at ` : ", overall drops to ";
-      const tail = cr.overall && !res.overall.safe ? [lead, h("b", {}, `${after.toFixed(2)}%`), `, ${gap} points below the ${linePct}% ${basis === "end" ? "needed" : "minimum"}.`]
+      const tail = cr.overall && !res.overall.safe ? [lead, h("b", {}, `${after.toFixed(2)}%`), `, under the ${linePct}% you need.`]
         : cr.course && failing ? (cr.overall ? [", overall holds at ", h("b", {}, `${after.toFixed(2)}%`), `, but ${plural(failing, "course")} ${failing === 1 ? "falls" : "fall"} below ${cLinePct}%.`]
             : [`, ${plural(failing, "course")} ${failing === 1 ? "falls" : "fall"} below ${cLinePct}% at ${examName}.`])
-        : cr.overall ? [lead, h("b", {}, `${after.toFixed(2)}%`), `, ${gap} points above the ${linePct}% ${basis === "end" ? "needed" : "minimum"}.`]
+        : cr.overall ? [lead, h("b", {}, `${after.toFixed(2)}%`), ` (you need ${linePct}%).`]
         : [", every course stays at or above ", h("b", {}, `${cLinePct}%`), ` at ${examName}.`];
       hero = h("div", { class: `hero plan ${res.safe ? "ok" : "no"}` },
         h("div", { class: "v", style: `color:var(--${res.safe ? "good" : "bad"})` }, res.safe ? "Safe to bunk" : "Not safe", h("s", {}, ".")),
@@ -470,12 +470,14 @@
       };
       out.push(h("div", { class: "sec" }, "If you bunk"));
       out.push(h("div", { class: "blk" },
+        // The two numbers: at the exam if you attend everything -> with the days you picked (the budget below shows today -> the first one).
+        basis !== "now" && end ? h("div", { class: "it2 sub cap" }, h("div", { class: "row" }, h("span", {}, `On ${dayLabel(end)} (${examName})`), h("span", {}, "attend all → with your bunks"))) : null,
         h("div", { class: "it2 main" }, h("div", { class: "row" }, h("span", {}, h("b", {}, "Overall")), h("span", { class: "big" }, arrow(res.overall, 1)))),
         res.rows.map((r) => h("div", { class: `it2 minor${r.safe ? "" : " fail"}` }, h("div", { class: "row" },
           nameCell(r, h("span", { class: "sub" }, r.code ? [sep(), `−${r.k}h`] : `−${r.k}h`)),
-          h("span", { class: "rr" }, h("span", {}, arrow(r, 1)), r.safe ? chip("good", "safe") : chip("bad", basis !== "now" ? `below ${cLinePct}%` : mustText(r.recover)))))),
+          h("span", { class: "rr" }, h("span", { class: "pa" }, arrow(r, 1)), r.safe ? chip("good", "safe") : chip("bad", basis !== "now" ? `below ${cLinePct}%` : mustText(r.recover)))))),
         res.unknown.length ? h("div", { class: "it2 sub" }, `Not in your attendance table: ${res.unknown.join(", ")}.`) : null,
-        basis !== "now" ? h("div", { class: "it2 sub" }, `Assumes you attend every other class until ${end ? dayLabel(end) : "the semester ends"} (${examName}).`) : null));
+        basis !== "now" && !end ? h("div", { class: "it2 sub" }, `Assumes you attend every other class until the semester ends (${examName}).`) : null));
     }
 
     // ---- best days to bunk (only for "After the bunk")
@@ -494,25 +496,34 @@
     // ---- bunk budget: what each course can still skip before the cutoff
     if (bud) {
       const budChip = (r, lp = linePct) => past ? (r.pct >= lp ? chip("good", `meets ${lp}%`) : chip("bad", `below ${lp}%`)) : !r.matched ? chip("mute", "not in timetable") : !r.reachable ? chip("bad", "out of reach") : r.budget === 0 ? chip("warn", "no bunks left") : chip("good", `can bunk ${r.budget}`);
-      const left = (r) => `${plural(r.R, "class")} left until then`;
+      const left = (r) => `${plural(r.R, "class")} left`;
       const o = bud.overall;
+      // Today's % -> the % at the exam if you attend every class left until the cutoff (the "If you bunk" card starts from that second number).
+      const proj = !past;
+      const atExam = (r) => Calc.percent(r.a + r.R, r.s + r.R);
+      const nowTo = (r, lp, dp) => [`${r.pct.toFixed(dp)}% → `, h("b", { style: `color:var(--${tone(atExam(r), lp)})` }, `${atExam(r).toFixed(dp)}%`)];
       const rows = [
-        !cr.overall ? null : h("div", { class: "it2 main" }, h("div", { class: "row" },
+        // One caption for MSE and ESE alike: what the two numbers are, left-aligned above the first row.
+        proj && cr.course ? h("div", { class: "it2 sub cap" }, `today → ${dayLabel(bud.end)} if you attend all`) : null,
+        // Overall (ESE) has the same shape as a course row: label + classes left on the left, numbers + chip on the right, centred.
+        !cr.overall ? null : h("div", { class: "it2 main" }, h("div", { class: "row ovrow" },
           h("span", {}, h("b", {}, "Overall"), past ? null : h("div", { class: "sub" }, left(o))),
-          h("span", { class: "stk" }, h("span", { class: "big", style: `color:var(--${tone(o.pct, linePct)})` }, `${o.pct.toFixed(2)}%`), budChip(o)))),
+          // ESE has no course list, so the caption sits in the number column itself (a separate row left empty space beside it).
+          h("span", { class: "stk" }, proj ? h("span", { class: "sub" }, `today → ${dayLabel(bud.end)} if you attend all`) : null,
+            !proj ? h("span", { class: "big", style: `color:var(--${tone(o.pct, linePct)})` }, `${o.pct.toFixed(2)}%`) : h("span", { class: "big" }, nowTo(o, linePct, 1)), budChip(o)))),
         ...(cr.course ? bud.rows : []).map((r) => !past && !r.matched
           ? h("div", { class: "it2 minor" }, h("div", { class: "row" }, nameCell(r), budChip(r, cLinePct)))
           : h("div", { class: "it2 minor" }, h("div", { class: "row" },
               h("span", {}, h("b", { class: "nm", title: r.name }, r.name || r.code),
                 h("div", { class: "sub" }, r.code && !past ? [r.code, sep(), left(r)] : r.code || (past ? null : left(r))),
                 past || r.reachable ? null : h("div", { class: "sub" }, `Best case ${Math.floor(r.bestCase)}%`)),
-              h("span", { class: "rr" }, h("span", { class: "p", style: `color:var(--${tone(r.pct, cLinePct)})` }, `${r.pct.toFixed(0)}%`), budChip(r, cLinePct))))),
+              h("span", { class: "rr" }, !proj ? h("span", { class: "p", style: `color:var(--${tone(r.pct, cLinePct)})` }, `${r.pct.toFixed(0)}%`) : h("span", { class: "pa" }, nowTo(r, cLinePct, 1)), budChip(r, cLinePct))))),
       ].filter(Boolean);
       if (planSel.size) {
-        out.push(acc({ title: `Before ${examName} budget`, icon: "gauge", tone: "warn", sub: !bud.reachable ? "Out of reach" : cr.course ? [`Tightest course can bunk ${bud.spare.n}`, sep(), bud.spare.row ? (bud.spare.row.code || bud.spare.row.name) : "none matched"] : [`Can still bunk ${o.budget} overall`, sep(), left(o).replace(" until then", "")], open: accOpen.has("budget"), key: "acc-budget",
+        out.push(acc({ title: `Bunk budget till ${examName}`, icon: "gauge", tone: "warn", sub: !bud.reachable ? "Out of reach" : cr.course ? [`Every course can bunk ${bud.spare.n} more`, sep(), bud.spare.row ? `${bud.spare.row.code || bud.spare.row.name} is tightest` : "none matched"] : [`Can bunk ${o.budget} more`, sep(), `till ${dayLabel(bud.end)}`], open: accOpen.has("budget"), key: "acc-budget",
           ontoggle: (v) => { v ? accOpen.add("budget") : accOpen.delete("budget"); } }, rows));
       } else {
-        out.push(h("div", { class: "sec" }, h("span", {}, past ? `At the ${examName} cutoff` : `Before ${examName}`), h("span", { class: "sub" }, dayLabel(bud.end))));
+        out.push(h("div", { class: "sec" }, h("span", {}, past ? `At the ${examName} cutoff` : `Bunk budget till ${examName}`), h("span", { class: "sub" }, dayLabel(bud.end))));
         out.push(h("div", { class: "blk" }, rows));
       }
     }
@@ -527,9 +538,10 @@
     planMonth = Math.min(Math.max(0, planMonth), maxOff);
     const first = new Date(from.getFullYear(), from.getMonth() + planMonth, 1);
     const daysIn = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-    const lead = (first.getDay() + 6) % 7; // Monday-first grid
+    const lead = first.getDay(); // Sunday-first grid
     const dir = calShown == null || calShown === planMonth ? "" : planMonth > calShown ? "fwd" : "back";
     calShown = planMonth;
+    const exams = new Map(); // "MSE"/"ESE" -> its window, for the note under the grid
     const cells = []; // { el, past }: a week of only past days is dropped from the first month (nothing there can be picked)
     for (let i = 0; i < lead; i++) cells.push({ el: h("span", { class: "cday empty" }), past: true });
     for (let n = 1; n <= daysIn; n++) {
@@ -540,12 +552,19 @@
       const usable = d >= from && (!last || d <= last) && info.classDay && cls > 0;
       const sel = planSel.has(k);
       const risk = usable && !sel && riskOf(k);
-      const kind = !usable ? (info.holiday ? "hol" : "off") : sel ? "sel" : "open";
-      const title = usable ? `${plural(cls, "class")}${risk ? `. Picking this would drop you below ${linePct}%` : ""}` : info.reason || (d < from ? "Past" : last && d > last ? "After the cutoff" : "No classes");
-      cells.push({ past: d < from, el: h(usable ? "button" : "span", {
-        class: `cday ${kind}${risk ? " risk" : ""}${sel && k === lastPicked ? " pop" : ""}`, style: `--i:${lead + n}`, title, "aria-label": `${dayLabel(d)}: ${title}`, "aria-pressed": usable ? String(sel) : null, "data-key": usable ? `day-${k}` : null,
+      // Exam days (inside the MSE / ESE window) are a lighter tile than holidays; the note under the grid says which exam.
+      const mw = Cal.mseWindow(d), ew = Cal.eseWindow(d);
+      const exam = mw && d >= mw.from && d <= mw.to ? ["MSE", mw] : ew && d >= ew.from && d <= ew.to ? ["ESE", ew] : null;
+      if (exam) exams.set(exam[0], exam[1]);
+      const kind = !usable ? (exam ? "xday" : info.holiday ? "hol" : "off") : sel ? "sel" : "open";
+      const title = usable ? `${plural(cls, "class")}${risk ? `. Picking this would drop you below ${linePct}%` : ""}` : exam ? `${exam[0]} exams` : info.reason || (d < from ? "Past" : last && d > last ? "After the cutoff" : "No classes");
+      const named = kind === "hol" || kind === "xday"; // exams and holidays get the extension's own tooltip (quicker than the browser's title)
+      const el = h(usable ? "button" : "span", {
+        class: `cday ${kind}${risk ? " risk" : ""}${sel && k === lastPicked ? " pop" : ""}`, style: `--i:${lead + n}`, title: named ? null : title, "aria-label": `${dayLabel(d)}: ${title}`, "aria-pressed": usable ? String(sel) : null, "data-key": usable ? `day-${k}` : null,
         onclick: usable ? () => { if (sel) planSel.delete(k); else { planSel.set(k, null); lastPicked = k; } rerender(); } : null,
-      }, String(n), usable ? h("i", {}, "•".repeat(Math.min(cls, 6))) : null) });
+      }, String(n), usable ? h("i", {}, "•".repeat(Math.min(cls, 6))) : null);
+      if (named) UI.tipOn(el, title, { plain: true, delay: 250 });
+      cells.push({ past: d < from, el });
     }
     const weeks = [];
     for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
@@ -555,13 +574,15 @@
         h("button", { class: "prev", "aria-label": "Previous month", "data-key": "cal-prev", disabled: planMonth <= 0, onclick: () => { planMonth--; rerender(); } }, ico("chev")),
         h("b", {}, first.toLocaleDateString("en-IN", { month: "long", year: "numeric" })),
         h("button", { class: "next", "aria-label": "Next month", "data-key": "cal-next", disabled: planMonth >= maxOff, onclick: () => { planMonth++; rerender(); } }, ico("chev"))),
-      h("div", { class: "dow" }, ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((x) => h("div", {}, x))),
+      h("div", { class: "dow" }, ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((x) => h("div", {}, x))),
       h("div", { class: `cal${dir ? ` enter ${dir}` : ""}` }, shown),
+      // The exam note carries the exam tile's swatch, so the legend keeps its original four items.
+      [...exams].map(([name, w]) => h("div", { class: "calnote" }, h("span", {}, h("u", { class: "ex" }), h("b", {}, `${name} exams`)), h("span", { class: "sub" }, `${dayLabel(w.from)} – ${dayLabel(w.to)}`))),
       h("div", { class: "leg" },
         h("span", {}, h("u", { class: "pk" }), "Your pick"),
+        h("span", {}, h("u", { class: "rk" }), `You drop below ${linePct}%`),
         h("span", {}, h("u", { class: "hl" }), "Holiday or no classes"),
-        h("span", {}, h("u", { class: "rk" }), `Drops you below ${linePct}%`),
-        h("span", {}, "• classes that day")));
+        h("span", {}, h("b", { class: "ldot" }, "•"), "classes that day")));
   }
 
   // The plan only feeds the Put a bunk tab: nothing here touches your attendance numbers, the Overview or the popup.

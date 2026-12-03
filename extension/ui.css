@@ -12,7 +12,7 @@
   --good: #6FBF9A; --warn: #D9A257; --bad: #E67872; --steady: #D6D06A; /* yellow, only for the "steady" slang tag (between orange and green) */
   --ink-hi: #F6F2E8; --ongold: #1E1608; --black: #000; --bg-deep: #070B17; --on-bad: #2A0A08; --on-blue: #0B1020; --on-good: #06281A; --on-light: #111;
   --gold-bg: rgba(217,185,110,.16); --gold-wash: rgba(217,185,110,.07); --gold-line: rgba(217,185,110,.5); --good-bg: rgba(111,191,154,.16);
-  --hol: #98A2BA; --holbg: #1D2745; --gold: #D9B96E; --blue: #98A2BA; /* holiday and medical are neutral on purpose */
+  --hol: #98A2BA; --holbg: #1D2745; --exbg: color-mix(in srgb, var(--ink) 16%, var(--holbg)); --gold: #D9B96E; --blue: #98A2BA; /* holiday and medical are neutral on purpose */
   /* depth: surface steps, a top highlight and a soft neutral shadow (no glows) */
   --well: #0D1427; --card-base: #121A30; --layer: linear-gradient(#162039, var(--card-base)); --hi: inset 0 1px 0 rgba(255,255,255,.07); --edge: rgba(238,233,221,.07);
   --in-well: inset 0 1px 0 rgba(0,0,0,.5); /* sharp, not blurred: blurred insets repaint slowly while the drawer animates */ --sh-sm: 0 1px 2px rgba(0,0,0,.35); --sh-sel: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.4);
@@ -315,7 +315,10 @@ svg.ic { width: 16px; height: 16px; flex: none; }
 .dow, .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
 .dow div { color: var(--mute); font-size: var(--t12); font-weight: 500; padding-bottom: 2px; }
 .cday { height: 40px; border-radius: var(--r-chip); display: flex; flex-direction: column; align-items: center; justify-content: center; font: 500 var(--t13)/1.1 var(--font-body); padding: 0; border: 1px solid transparent; background: transparent; color: var(--ink); }
-.cday i { font-style: normal; font-size: 8px; letter-spacing: 1px; color: var(--mute); }
+/* The number sits in the same centre in every cell (with or without dots); the dots hang below it, so a row of days lines up.
+   letter-spacing adds space after the last dot too: the 1px indent balances it so the dots are centred under the number. */
+.cday { position: relative; }
+.cday i { position: absolute; left: 0; right: 0; bottom: 4px; font-style: normal; font-size: 8px; line-height: 1; letter-spacing: 1px; text-indent: 1px; color: var(--mute); }
 .cday.open { border-radius: var(--r-ctl); background: var(--well); border-color: transparent; box-shadow: var(--in-well); transition: border-color var(--d-hover) var(--ease), transform var(--d-hover) var(--ease); }
 .cday.open:hover { border-color: var(--pick); }
 .cday.open:active, .cday.sel:active { transform: scale(.94); transition-duration: var(--d-press); }
@@ -324,6 +327,10 @@ svg.ic { width: 16px; height: 16px; flex: none; }
 .cday.sel i { color: var(--onpick); }
 .cday.off { color: var(--mute); opacity: .4; }
 .cday.hol { border-radius: var(--r-ctl); background: var(--holbg); color: var(--hol); }
+/* exam days: one surface step lighter than a holiday, full-ink number (no new hue) */
+.cday.xday { border-radius: var(--r-ctl); background: var(--exbg); color: var(--ink); }
+.calnote { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); margin-top: var(--s3); font-size: var(--t12); }
+.calnote b { font-weight: 500; }
 .cday.empty { visibility: hidden; }
 @keyframes cellIn { from { opacity: 0; transform: translateY(4px); } }
 @keyframes slideF { from { opacity: 0; transform: translateX(14px); } }
@@ -337,6 +344,8 @@ svg.ic { width: 16px; height: 16px; flex: none; }
 .leg u { text-decoration: none; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .leg u.pk { background: var(--pick); }
 .leg u.hl { background: var(--holbg); }
+.calnote u.ex { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--exbg); text-decoration: none; }
+.leg .ldot { font-weight: 400; margin-right: 5px; }
 .leg u.rk { background: transparent; border: 1px solid color-mix(in srgb, var(--bad) 80%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--bad) 80%, transparent); }
 
 /* period ticks (ticked = you will attend) */
@@ -411,7 +420,7 @@ body.cue .hero .v { font-size: 44px; }
 .ah:active { background: color-mix(in srgb, var(--ink) 4%, transparent); transition-duration: var(--d-press); }
 .pills button:active:not(.on):not(:disabled) { transform: scale(.97); transition-duration: var(--d-press); }
 .seg button:active:not(:disabled) { transform: scale(.94); transition-duration: var(--d-press); }
-.top b, .h3, .hero p { text-wrap: balance; }
+.top b, .h3 { text-wrap: balance; } /* .hero p stays "pretty": balance split the verdict into two short lines */
 /* Fluid type lands on whole or half pixels, so text stays crisp at 1x. */
 @supports (font-size: round(1.3px, .5px)) {
   :root, :host { --t56: round(clamp(44px, 1.6vw + 28px, 56px), .5px); --t28: round(clamp(24px, .6vw + 18px, 28px), .5px); --t17: round(clamp(16px, .2vw + 13.5px, 17px), .5px); --t15: round(clamp(14px, .2vw + 11.5px, 15px), .5px); --t13: round(clamp(13px, .1vw + 11.7px, 13.5px), .5px); --t12: round(clamp(12px, .1vw + 10.9px, 12.5px), .5px); }
@@ -549,3 +558,29 @@ body.cue .hero .v { font-size: 44px; }
 .ttbar:hover { border-color: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: var(--hi), var(--sh-pill); }
 .ttbar:active, .ttbar:hover:active { transform: none; }
 .ttbar .btn { margin-left: 4px; }
+/* budget list: a caption row says what the two numbers are (now -> at the exam) */
+.it2.cap { padding: var(--s4) 0 0; font-size: var(--t12); text-align: right; } /* sits right above the numbers it describes */
+.it2.cap + .it2 { border-top: 0; padding-top: var(--s2); } /* the caption belongs to the first row: no rule, no full gap */
+.rr > .pa { line-height: 1.35; margin-top: 2px; } /* "a% → b%" sits on the course name's first line */
+/* the tag is an italic inline-block: at 1.4 line height it made the first hero line taller than the others */
+.hero p .vibe { line-height: 1; }
+/* the plan hero's "1 day | 2 classes bunked" row: the same gap above and below it */
+.hero.plan { padding-bottom: 0; }
+.hero.plan .meta { padding-top: var(--s4); }
+.hero.plan + .sec { margin-top: var(--s4); }
+/* ESE budget Overall row: "Overall" (a step up) + classes left, centred against the numbers and chip; no nowrap push */
+.it2.main > .row.ovrow { flex-wrap: nowrap; align-items: center; }
+.it2.main > .row.ovrow > :first-child { flex: 1 1 0; min-width: 0; }
+.it2.main .row.ovrow > :first-child > b { font-size: 20px; }
+/* popup: the what-if row, the Plan on CUE button and the exam tiles 16px apart each */
+.hero .whatif { padding-top: var(--s4); }
+.hero + .btn.cta { margin-top: var(--s1); } /* Plan on CUE: 12px from the what-if row above and the exam tiles below */
+.btn.cta + div > .exam:first-child { margin-top: var(--s3); }
+.setnote > div + div { margin-top: var(--s1); }
+/* Settings: a fixed value in the stepper's place, and the slang tags as a 2x2 grid of the real tags */
+.fixedv { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 32px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--well); box-shadow: var(--in-well); font: 500 var(--t15) var(--font-head); color: var(--mute); }
+.tagrow { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: var(--s2) 0 var(--s3); }
+.tagcell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--well); box-shadow: var(--in-well); }
+.tagcell .sub { font-size: var(--t12); }
+/* Help & support: one button width, so Open / Report / Replay line up */
+.helpblk .ctl-r .btn { min-width: 84px; }

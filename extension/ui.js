@@ -63,14 +63,18 @@ const UI = (() => {
   const vibeTag = (pct, thr, plain) => {
     const t = TIERS[tierOf(pct, thr)], text = t.tip();
     const el = h("span", { class: `vibe ${t.cls}`, tabindex: plain ? null : "0", "aria-label": `${t.word}: ${text}` }, t.word);
-    // Hover needs a pause (a cursor passing over the tag must not pop it up); focus and tap show it straight away.
+    return tipOn(el, text, { plain });
+  };
+  // Attach the tooltip to any element. Hover waits `delay` ms (a cursor passing over must not pop it up); focus and tap show it straight away.
+  // plain = no focus handling (inside a button, or not focusable).
+  function tipOn(el, text, { plain = false, delay = 700 } = {}) {
     let wait = null;
-    el.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") wait = setTimeout(() => showTip(el, text), 700); });
+    el.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") wait = setTimeout(() => showTip(el, text), delay); });
     el.addEventListener("pointerleave", () => { clearTimeout(wait); if (tipFor === el) hideTip(); });
     el.addEventListener("click", () => (tipFor === el ? hideTip() : showTip(el, text))); // tap
     if (!plain) { el.addEventListener("focus", () => showTip(el, text)); el.addEventListener("blur", () => { if (tipFor === el) hideTip(); }); }
     return el;
-  };
+  }
   // The same aside as a lead-in for a headline ("pakka detain · ..."). The real message stays the main text.
   const vibeLead = (pct, thr) => [vibeTag(pct, thr), " "];
   // Below the official ESE overall the user can still choose their own target, but it is flagged in red.
@@ -399,5 +403,5 @@ const UI = (() => {
     return { refresh: place, end: () => end(false), get active() { return live; } };
   };
 
-  return { h, diag, eseFlag, semRank, semOrder, DETAIN, detain, STEADY, SUSEGAD, vibeTag, vibeLead, tour, absentSummary, absentDays, daySeg, hrsOf, plural, fmt, tone, dayLabel, niceDate, nicePeriod, startTime, ico, sep, chip, bar, TAGLINE, mustText, breakTag, ABOUT, placeThumb, tween, pills, stepper, toggle, acc };
+  return { h, diag, eseFlag, semRank, semOrder, DETAIN, detain, STEADY, SUSEGAD, vibeTag, vibeLead, tipOn, tour, absentSummary, absentDays, daySeg, hrsOf, plural, fmt, tone, dayLabel, niceDate, nicePeriod, startTime, ico, sep, chip, bar, TAGLINE, mustText, breakTag, ABOUT, placeThumb, tween, pills, stepper, toggle, acc };
 })();

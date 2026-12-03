@@ -261,7 +261,7 @@ function drawAll() {
     const eseStart = eseWin && eseWin.from > today ? eseWin.from : eseEnd; // the exams start after the last class day
     if (eseStart) tiles.push(h("div", {}, h("b", {}, days(eseStart)), h("span", {}, "to ESE", sep(), h("span", { class: esePct < Plan.ESE_OVERALL ? "bad" : null }, `target ${esePct}%`))));
     const notes = [];
-    if (eseStart) { const gap = op - esePct; notes.push(`ESE: your overall is ${Math.abs(gap).toFixed(2)} points ${gap >= 0 ? "above" : "below"} the ${esePct}% target${esePct < Plan.ESE_OVERALL ? `, which is under the official ${Plan.ESE_OVERALL}%` : ""}.`); }
+    if (eseStart) { const gap = op - esePct; notes.push(`ESE: your overall is ${gap >= 0 ? "above" : "below"} the ${esePct}% target${esePct < Plan.ESE_OVERALL ? `, which is under the official ${Plan.ESE_OVERALL}%` : ""}.`); }
     if (mse && mse.from > today && mseCut) notes.push(`MSE starts ${dayLabel(mse.from)}, attendance counts till ${dayLabel(mseCut)}.`);
     const mb = D.timetable && mseCut ? Plan.budgets({ eff, tt: D.timetable, basis: "mse", t: Plan.MSE_MIN, from }) : null;
     if (mb) {
@@ -277,6 +277,13 @@ function drawAll() {
     } else if (basis !== "now") { // before an exam any safe day is as good as another, so no list: the Plan on CUE button above covers it
       bestCard = null;
     } else {
+      // What bunking that day does: the course hit hardest and where it lands (the one that falls below, on a risky day).
+      const dayEffect = (b) => {
+        const rows = b.impact?.rows || [];
+        const worst = rows.filter((r) => !r.safe)[0] || rows.reduce((m, r) => (!m || r.after < m.after ? r : m), null);
+        if (!worst) return "";
+        return [`${worst.code || worst.name} ${worst.safe ? "lowest at" : "drops to"} `, h("b", { class: worst.safe ? null : "bad" }, `${worst.after.toFixed(0)}%`)];
+      };
       const best = Plan.bestDays({ eff, tt: D.timetable, courses: eff.courses, basis, t: line, from, limit: 3 });
       bestCard = h("div", {},
         h("div", { class: "sec" }, best.days.some((b) => b.safe) ? "Best days to bunk" : "Least risky days"),
@@ -284,7 +291,7 @@ function drawAll() {
           ? h("div", { class: "blk" }, best.days.map((b) => {
               return h("div", { class: "it2" },
                 h("div", { class: "row" }, h("b", {}, dayLabel(b.date)), chip(b.safe ? "good" : "bad", b.safe ? "safe" : "risky")),
-                h("div", { class: "brk" }, h("span", { class: "sub" }, plural(b.classes, "class")), UI.breakTag(b.breakDays) ? chip("mute", ...UI.breakTag(b.breakDays)) : null),
+                h("div", { class: "brk" }, h("span", { class: "sub" }, plural(b.classes, "class"), sep(), dayEffect(b)), UI.breakTag(b.breakDays) ? chip("mute", ...UI.breakTag(b.breakDays)) : null),
                 UI.breakTag(b.breakDays) && b.breakNames.length ? h("div", { class: "sub brkn", title: b.breakNames.join(", ") }, b.breakNames.join(", ")) : null);
             }))
           : h("div", { class: "sub" }, basis === "mse" ? "No class days left before MSE" : "No class days left this semester"));
@@ -386,14 +393,18 @@ function drawAll() {
   const settings = acc({ title: "Settings", icon: "sliders", tone: "mute", sub: "Minimum, ESE target, medical, alert, profiles, backup", open: accOpen.has("settings"), ontoggle: toggleAcc("settings") },
     h("div", { "data-tour": "settings" },
       group("Targets",
-        setRow("Minimum %", `Drives can bunk, attend next, the colours and the alert. ${Plan.ESE_MIN}% to 100%`,
+        setRow("Minimum %", "Your line for can bunk, the colours and the daily alert",
           stepper(D.threshold, { min: Plan.ESE_MIN, max: 100, decimals: 1, label: "minimum attendance", key: "set-min", live: true, onchange: (v) => save({ threshold: v }) })),
-        setRow("ESE target %", [UI.eseFlag(Plan.eseOf(D.eseTarget), Plan.ESE_OVERALL), `Overall % to sit end-sem exams. Official ${Plan.ESE_OVERALL}%, you can set ${Plan.ESE_MIN}% to 100%. `,
+        setRow("ESE target %", [UI.eseFlag(Plan.eseOf(D.eseTarget), Plan.ESE_OVERALL), `Overall you want for end-sems. The rule is ${Plan.ESE_OVERALL}%. `,
           D.eseTarget != null && D.eseTarget !== Plan.ESE_OVERALL ? h("button", { class: "link", onclick: () => chrome.storage.local.remove("eseTarget").then(load) }, `Reset to ${Plan.ESE_OVERALL}%`) : null],
           stepper(Plan.eseOf(D.eseTarget), { min: Plan.ESE_MIN, max: 100, decimals: 1, label: "ESE target", key: "set-ese", onchange: (v) => save({ eseTarget: v }) })), // saved on blur/Enter or +/-: typing "8" on the way to "85" must not save 8
-        h("div", { class: "sub setnote" }, `MSE always needs ${Math.round(Plan.MSE_MIN * 100)}% in every course. The slang tags follow fixed lines too: below ${UI.DETAIN}% pakka detain, then eda mone, from ${UI.STEADY}% mastundhi, from ${UI.SUSEGAD}% susegad.`)),
+        setRow("MSE minimum", "Fixed by the rules, in every course", h("span", { class: "fixedv" }, `${Math.round(Plan.MSE_MIN * 100)}%`))),
+      // The slang tags as they really look (hover one for its line), not a sentence about them.
+      group("Slang tags",
+        h("div", { class: "tagrow" }, [[70, `under ${UI.DETAIN}%`], [77, `${UI.DETAIN}% to ${UI.STEADY}%`], [82, `${UI.STEADY}% to ${UI.SUSEGAD}%`], [90, `${UI.SUSEGAD}% and up`]]
+          .map(([pct, range]) => h("div", { class: "tagcell" }, UI.vibeTag(pct, 0), h("span", { class: "sub" }, range))))),
       group("Counting",
-        setRow("Medical per course until MSE", "Marked medical hours count in their own course until MSE, then only in the overall (74.5% to 84.49%)",
+        setRow("Medical per course until MSE", "Counts in its course until MSE. In the overall, only between 74.5% and 84.49%.",
           toggle(D.medBeforeMse !== false, (v) => save({ medBeforeMse: v }), "Medical per course until MSE", "set-med"))),
       group("Alerts",
         setRow("Daily alert", "A notification once a day if a course is low", toggle(D.alerts !== false, (v) => save({ alerts: v }), "Daily alert", "set-alert"))),

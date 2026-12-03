@@ -45,7 +45,7 @@ if (location.hash === "#support" && A.upi) $("[data-qr]").showModal();
   const setChip = (cls, text) => { chip.className = `chip ${cls}`; chip.textContent = text; };
   const setVibe = (pct) => { // the real slang tag and line from the Overview, so the demo reads exactly like the extension
     const d = pct - MIN;
-    vibe.replaceChildren(UI.vibeTag(pct, MIN, true), " ", d >= 0 ? `${d.toFixed(2)} points above your ${MIN}% minimum` : `${(-d).toFixed(2)} points below your ${MIN}% minimum`);
+    vibe.replaceChildren(UI.vibeTag(pct, MIN, true), " ", d >= 0 ? `above your ${MIN}% minimum` : `below your ${MIN}% minimum`);
   };
   // The absent drawer's own day group (UI.absentDays), invented rows, Thu 14 Mar.
   const CHOICES = [

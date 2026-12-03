@@ -179,7 +179,7 @@ const Plan = (() => {
     const row = (key, name, code, a, s, R, matched = true) => {
       const bestCase = C.bestCase(a, s, R);
       const line = key === "overall" ? t : courseLine(basis, t); // a course is held to the course line, the overall to the basis line
-      return { key, name, code, pct: C.percent(a, s), R, budget: C.budget(a, s, R, line), bestCase, reachable: bestCase >= line * 100 - 1e-9, matched };
+      return { key, name, code, a, s, pct: C.percent(a, s), R, budget: C.budget(a, s, R, line), bestCase, reachable: bestCase >= line * 100 - 1e-9, matched };
     };
     const rows = eff.courses.filter((c) => c.scheduled > 0).map((c) => row(c.key, c.name, c.code, c.attended, c.scheduled, remaining[c.key] || 0, inTimetable.has(c.key)));
     const RAll = Object.values(remaining).reduce((n, x) => n + x, 0);
