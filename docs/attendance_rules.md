@@ -77,6 +77,7 @@ Fixed lines, not tied to your minimum: **below 75% = pakka detain, 85% and up = 
 Confirmed by the owner (2026-11-20):
 - **Medical threshold is 74.5%** (the portal's "above 74.50%"; it is 75% after rounding). Below 74.5% medical is not considered.
 - **Only the overall matters for ESE.** No course is judged for ESE; courses are shown against the plain minimum for information only.
+- **Hours in no course** (Mentoring and the like, course "—" on the absent list) count in the overall at semester end, though the portal's numbers leave them out for now (2026-12-05). They can be marked on the all-courses absent page. Only marked ones count, in the overall only: Later / co-curricular add an attended and a conducted hour, medical adds a conducted hour and goes through the medical band. Unmarked ones are left out, like the portal does now.
 
 Not modelled:
 - The portal's rounding of its own percentages is not reproduced (the extension keeps decimals).

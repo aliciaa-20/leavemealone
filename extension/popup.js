@@ -50,8 +50,8 @@ function startTour() {
       { target: () => q("best"), title: "Best days to bunk", text: "The safest days to bunk, worked out from your timetable. Open the CUE timetable once to unlock this." },
       { before: () => { accOpen.add("settings"); draw(); }, target: () => q("settings"), title: "Settings and backup", text: "Set your minimum, ESE target and daily alert. You can also export a backup, or import one on a new browser." },
       D.timetable && D.absentList?.rows?.length
-        ? { title: "You're all set", text: "On CUE, the pill at the bottom right shows the same numbers, plus Put a bunk. To mark absent hours, use View Details on a course." }
-        : { title: "Last step: finish setting up", text: `On CUE I'll open ${D.timetable ? "" : "your Timetable, then "}Absence Details for a moment so the extension can read them, then take you back to Attendance.`,
+        ? { title: "You're all set", text: "On CUE, the pill at the bottom right shows the same numbers, plus Put a bunk. To mark absent hours, open Absence Details and turn on Mark hours." }
+        : { title: "Last step: finish setting up", text: `On CUE I'll open ${D.timetable ? "" : "your Timetable, then "}Absence Details so the extension can read them, then show you how to mark hours and put a bunk.`,
             next: { label: "Start setup", run: () => chrome.storage.local.set({ setup: { s: D.timetable ? "abs" : "tt", at: Date.now() } }).then(() => chrome.tabs.create({ url: `https://cue.christuniversity.in/main/${D.timetable ? "absence" : "timeTable"}` })) } },
     ],
     onEnd: () => { tourRun = null; save({ tour: { ...D.tour, popup: true } }); },

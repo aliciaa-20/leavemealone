@@ -380,7 +380,7 @@
     const opts = [["now", "After the bunk"]];
     if (Plan.resolveBasis("mse", from) === "mse") opts.push(["mse", "Before MSE"]);
     if (Plan.resolveBasis("end", from) === "end") opts.push(["end", "Before ESE"]);
-    if (opts.length > 1) out.push(h("div", { class: "ctl" },
+    if (opts.length > 1) out.push(h("div", { class: "ctl", "data-tour": "plan-basis" },
       h("div", { class: "sub" }, "Safe means"),
       pills(opts, basis, (v) => { A.basis = v; store.set({ bunkBasis: v }); rerender(); }, { label: "Safe means", keyPrefix: "basis" }),
       basis === "end" ? h("div", { class: "opt" },
@@ -434,24 +434,25 @@
         h("div", { class: "v" }, "Pick a day", h("s", {}, ".")),
         h("p", {}, "Pick days below to see what bunking them costs"));
     }
+    hero.setAttribute("data-tour", "plan-hero");
     out.push(hero);
 
     // ---- calendar
     if (!past) {
       out.push(h("div", { class: "sec" }, h("span", {}, "Pick days"), h("span", { class: "sub" }, "tap as many as you like")));
-      out.push(calendarView(from, Cal.semesterEnd(from), end, linePct, riskOf));
+      out.push(h("div", { "data-tour": "plan-cal" }, calendarView(from, Cal.semesterEnd(from), end, linePct, riskOf)));
     }
 
     if (planSel.size) {
-      // ---- ticks: ticked = you will attend. The state stays "periods skipped" (see Plan.setAttend).
+      // ---- ticks: ticked = you bunk it. A picked day starts with every class ticked; untick the ones you'll attend. The state is "periods skipped" (see Plan.setAttend).
       const days = [...planSel.keys()].sort().map((k) => {
         const d = Cal.parse(k), cls = Plan.classesOn(d, A.tt), sk = planSel.get(k);
         return [
           h("div", { class: "pday" }, h("b", {}, dayLabel(d)), h("span", { class: "sub" }, `${sk ? sk.size : cls.length} of ${cls.length} bunked`)),
           cls.map((c) => {
-            const ticked = sk ? !sk.has(c.period) : false;
-            return h("button", { class: "per", role: "checkbox", "aria-checked": String(ticked), "data-key": `per-${k}-${c.period}`, onclick: () => {
-              const next = Plan.setAttend(cls.map((x) => x.period), sk, c.period, !ticked);
+            const ticked = sk ? sk.has(c.period) : true;
+            return h("button", { class: "per", role: "checkbox", "aria-checked": String(ticked), "aria-label": `Bunk ${nicePeriod(c.period)}, ${c.name}`, "data-key": `per-${k}-${c.period}`, onclick: () => {
+              const next = Plan.setAttend(cls.map((x) => x.period), sk, c.period, ticked);
               if (next === undefined) planSel.delete(k); else planSel.set(k, next);
               rerender();
             } },
@@ -459,8 +460,9 @@
           }),
         ];
       });
-      out.push(acc({ title: "Classes you will still attend", icon: "checks", tone: "pick", sub: [`${plural(K, "class")} bunked`, sep(), "tick to attend some"], open: accOpen.has("per"), key: "acc-per",
-        ontoggle: (v) => { v ? accOpen.add("per") : accOpen.delete("per"); } }, days));
+      out.push(h("div", { "data-tour": "plan-per" }, acc({ title: "Classes you're bunking", icon: "checks", tone: "pick", sub: [`${plural(K, "class")} bunked`, sep(), "untick the ones you'll attend"], open: accOpen.has("per"), key: "acc-per",
+        ontoggle: (v) => { v ? accOpen.add("per") : accOpen.delete("per"); } },
+        h("p", { class: "sub" }, "Every class on a day you pick is ticked as bunked. Going to one of them? Untick it"), days)));
 
       // ---- result
       const arrow = (r, dp, key) => {
@@ -643,6 +645,7 @@
     placeThumb(shell.tabsBox, "tabs");
     if (focusKey) restoreFocus(focusKey);
     if (drawerTour?.active) drawerTour.refresh();
+    else if (planTour?.active) planTour.refresh();
     else if (!tourChecked) maybeTour();
   }
 
@@ -650,11 +653,68 @@
   // `setup` in storage says which page we are on the way to; each page's tick calls setupStep() once it has saved its data,
   // which moves to the next page in this same tab and finally returns to Attendance.
   const runSetup = async (needTt) => { await store.set({ setup: { s: needTt ? "tt" : "abs", at: Date.now() } }); location.assign(needTt ? "/main/timeTable" : "/main/absence"); };
-  async function setupStep(expect, nextUrl, nextState) {
+  async function setupStep(expect, nextUrl, nextState, pause) {
     const { setup } = await store.get({ setup: null });
     if (setup?.s !== expect || Date.now() - setup.at > 10 * 60 * 1000) return; // a half-finished setup from long ago must not redirect later
+    if (pause) { await store.set({ setup: { s: `${expect}-tour`, at: Date.now() } }); return pause(); } // a tour runs first; it moves on itself
     await store.set({ setup: nextState && { s: nextState, at: Date.now() } });
     setTimeout(() => location.assign(nextUrl), 900); // long enough to see the page load
+  }
+  // Tour part 2a, on the all-courses absent list: how to mark an hour. Any end goes back to Attendance for part 2b (Put a bunk); Skip skips that too.
+  let absTour = null;
+  function marksTour() {
+    if (absTour || !absShell) return;
+    const q = (sel) => absShell?.drawer.querySelector(sel);
+    const open = (mark) => () => { if (!absOpen) setAbsOpen(true); if (absMark !== mark) { absMark = mark; drawAbsBody(); } };
+    let done = false;
+    absTour = UI.tour({
+      mount: host.shadowRoot,
+      steps: [
+        { before: () => setAbsOpen(false), target: () => absShell?.pill, title: "Every absent hour", text: "This pill counts the hours the portal lists as absent. Click it to see them by day." },
+        { before: open(false), target: () => absShell?.markBtn, title: "Mark hours", text: ["Was an hour co-curricular, medical, or were you actually there? Turn on ", h("span", { class: "tour-em" }, "Mark hours"), "."] },
+        { before: open(true), target: () => q(".arow .seg"), title: "A, C, M or L", text: "C is co-curricular, M is medical. L is for a class you attended that the portal hasn't updated yet: it counts as attended now. A puts it back to absent." },
+        { before: open(true), target: () => q(".dayseg"), title: "A whole day at once", text: "Out for a fest or sick all day? Whole day marks every hour of that day." },
+        { before: open(true), target: () => q(".it2.main"), title: "Your numbers, with your marks", text: "Marks save at once and show everywhere. When the portal catches up and drops a marked hour, the extension notices, so nothing counts twice." },
+        { title: "Next: Put a bunk", text: "Back to your attendance to plan a bunk.", next: { label: "Show me", run: () => { done = true; } } },
+      ],
+      onEnd: async (completed) => {
+        absTour = null;
+        if (absMark) { absMark = false; drawAbsBody(); }
+        const cur = await store.get({ tour: {} });
+        await store.set({ tour: { ...cur.tour, marks: true }, setup: done || completed ? { s: "plan", at: Date.now() } : null });
+        location.assign("/main/attendence");
+      },
+    });
+  }
+  // Tour part 2b, on Attendance after the setup: the Put a bunk tab. With no day picked it picks the next class day for the
+  // ticks step, and drops it again at the end.
+  let planTour = null;
+  async function maybePlanTour() {
+    const { setup } = await store.get({ setup: null });
+    if (setup?.s !== "plan" || Date.now() - setup.at > 10 * 60 * 1000 || planTour || !shell) return;
+    await store.set({ setup: null });
+    const q = (k) => host?.shadowRoot?.querySelector(`[data-tour="${k}"]`);
+    const show = () => { tab = "plan"; if (!attOpen) setOpen(true); else rerender(); };
+    let demo = null;
+    const pickDemo = () => {
+      if (!planSel.size && A?.tt) {
+        let d = Plan.upcomingFrom(A.tt, new Date());
+        for (let i = 0; i < 14 && !Plan.classesOn(d, A.tt).length; i++) d = Cal.addDays(d, 1);
+        if (Plan.classesOn(d, A.tt).length) { demo = Cal.key(d); planSel.set(demo, null); }
+      }
+      accOpen.add("per"); tab = "plan"; if (!attOpen) setOpen(true); else rerender();
+    };
+    planTour = UI.tour({
+      mount: host.shadowRoot,
+      steps: [
+        { before: show, target: () => shell?.tabs.get("plan"), title: "Put a bunk", text: "Plan a bunk before you take it: see where your attendance lands." },
+        { before: show, target: () => q("plan-basis"), title: "Safe means", text: "The line a bunk is judged against: right after the bunk, at MSE (every course at 75%) or at ESE (your overall target)." },
+        { before: show, target: () => q("plan-cal"), title: "Pick days", text: "Tap the days you want off. The dots are that day's classes; a red outline means that day would take you under the line." },
+        { before: pickDemo, target: () => q("plan-per"), title: "Untick what you'll attend", text: ["Every class on a picked day is ticked as bunked. Going to one of them? ", h("span", { class: "tour-em" }, "Untick it"), "."] },
+        { before: () => { accOpen.delete("per"); show(); }, target: () => q("plan-hero"), title: "Safe or not", text: "The answer for your picks: safe to bunk or not, and where you land. Your picks are saved for next time." },
+      ],
+      onEnd: () => { planTour = null; if (demo && planSel.has(demo) && planSel.get(demo) === null) { planSel.delete(demo); rerender(); } },
+    });
   }
   let absEmptyAt = 0;
 
@@ -663,23 +723,22 @@
   async function maybeTour() {
     tourChecked = true;
     const { tour, absentList } = await store.get({ tour: {}, absentList: null });
-    if (tour.drawer || !shell || drawerTour) return;
+    if (tour.drawer || !shell || drawerTour) return maybePlanTour();
     // Two portal pages feed the extension and only show their data once opened: the timetable and the all-courses absent list.
     const needTt = !A?.tt, needAbs = !(absentList && absentList.rows?.length);
     const q = (k) => host?.shadowRoot?.querySelector(`[data-tour="${k}"]`);
     const show = (id) => () => { tab = id; if (!attOpen) setOpen(true); else rerender(); };
     // The portal's own first "View Details" button (page DOM, outside our shadow root), or null: the step then shows as a centred card.
-    const viewDetailsBtn = () => [...document.querySelectorAll("button,a")].find((e) => e.textContent.trim().toLowerCase() === "view details" && e.getClientRects().length) || null;
     drawerTour = UI.tour({
       mount: host.shadowRoot,
       steps: [
         { before: () => { if (attOpen) setOpen(false); }, target: () => shell?.pill, title: "Your attendance", text: "This pill shows your overall %. Click it to open the full breakdown." },
         { before: show("overview"), target: () => q("hero"), title: "Where you stand", text: "Your overall %, with the hours you've marked added in. Below it: how many classes you can bunk, or need to attend." },
         { before: show("overview"), target: () => q("course"), title: "Every course", text: "Each course shows its own % and how many classes you can bunk. Tap one to see what it needs." },
-        { before: show("plan"), target: () => shell?.tabs.get("plan"), title: "Put a bunk", text: "Pick days on the calendar to see where each course would land. 'Safe means' sets the line: right after the bunk, before MSE, or before ESE." },
-        { before: () => { if (attOpen) setOpen(false); }, target: viewDetailsBtn, title: "Fix an absent hour", text: ["Was an absent hour really co-curricular or medical? Click ", h("span", { class: "tour-em" }, "View Details"), " on that course and mark it. Your numbers update at once."] },
-        needTt || needAbs ? { title: "Last step: finish setting up", text: `I'll open ${needTt ? "your Timetable, then " : ""}Absence Details for a moment so the extension can read them, then bring you back here.`,
-          next: { label: "Start setup", run: () => runSetup(needTt) } } : null,
+        needTt || needAbs ? { title: "Next: finish setting up", text: `I'll open ${needTt ? "your Timetable, then " : ""}Absence Details so the extension can read them. Then part 2: marking hours and Put a bunk.`,
+          next: { label: "Start setup", run: () => runSetup(needTt) } }
+          : { title: "Part 2: mark hours and put a bunk", text: "I'll open Absence Details to show how to mark an hour, then come back for Put a bunk.",
+            next: { label: "Show me", run: () => runSetup(false) } },
       ].filter(Boolean),
       onEnd: async () => {
         drawerTour = null;
@@ -730,13 +789,13 @@
     unreadShown = true;
     await ensureHost();
     const grid = !!document.querySelector('[role="progressbar"][aria-label$=" attendance"]') && !!document.querySelector('[aria-label="table view"]');
-    // The Daily Log tab has no course table: offer a way back to Course Overview instead of calling it broken.
+    // Calendar View and Daily Log have no course table: offer a way to Course Overview instead of calling it broken (only shown before the first read).
     const overview = [...document.querySelectorAll('button,[role="tab"]')].find((b) => /^course overview$/i.test(b.textContent.trim()));
     const daily = !grid && !!overview;
     attSig = ""; shell = null; // the next successful read must rebuild the drawer
     const title = grid ? "Grid view isn't supported yet" : daily ? "Nothing to read on this tab" : "Couldn't read this page";
     const text = grid ? "Switch to table view and your numbers will show here."
-      : daily ? "leavemealone reads the Course Overview table. Go back to it and your numbers will show here."
+      : daily ? "leavemealone reads the Course Overview table. Open it once and your numbers will show here, on every tab."
       : "The portal page may have changed. Try one of these; if it keeps happening, please report it so it can be fixed.";
     const btns = grid ? [h("button", { class: "btn solid cta", onclick: () => document.querySelector('[aria-label="table view"]')?.click() }, "Switch to table view")]
       : daily ? [h("button", { class: "btn solid cta", onclick: () => overview.click() }, "Open Course Overview"), h("button", { class: "btn cta", onclick: () => location.reload() }, "Reload page")]
@@ -782,9 +841,9 @@
     if (Object.keys(fix).length) await store.set(fix);
     let view = snap;
     if (!snap) {
-      // The Daily Log tab has no course data: show the last Course Overview read instead of an error.
-      const onDaily = !!document.querySelector('[role="tab"][aria-controls="daily-panel"][aria-selected="true"]');
-      const saved = onDaily && (d.snapshots[semester()] || d.snapshots[d.latest]);
+      // Calendar View (the portal's default tab now) and Daily Log have no course data: show the last Course Overview read instead of an error.
+      const otherTab = !!document.querySelector('[role="tab"][aria-selected="true"]:not([aria-controls="overview-panel"])');
+      const saved = otherTab && (d.snapshots[semester()] || d.snapshots[d.latest]);
       if (!saved) { noteUnread(); return; }
       view = saved;
     } else if (snap.hasCc == null) snap.hasCc = !!d.snapshots[snap.semester]?.hasCc;
@@ -986,6 +1045,8 @@
   let absCourse = null;          // { semester, key, name } on a single course's page (Absent Details, or /main/absence filtered to one course); null for the all-courses list
   const legendEl = (grid) => h("div", { class: `lg${grid ? " grid" : ""}` }, CHOICES.map((c) => h("span", { title: c.tip }, h("b", { style: `background:${c.color}` }, c.letter), c.label))); // A / C / M / L key, shared by both marking views
   const absKey = (r) => (r.code && r.code.toUpperCase() !== "N/A" ? r.code : r.name);
+  const noCourse = (r) => !/[a-z0-9]/i.test(absKey(r) || ""); // Mentoring and the like: the course cell is "—"
+  const markKeyOf = (snap, r) => { if (noCourse(r)) return Calc.OTHER; const c = courseIn(snap, absKey(r)); return c ? c.code || c.name : null; }; // where a row's marks live
   // The Absent Details page doesn't say which course it shows. The all-courses list does (one class per period), so if EVERY hour on
   // the page is on that list and they all belong to one course, that is the course (the remembered one can be stale). Else null.
   function courseOwning(rows, list) {
@@ -1005,13 +1066,14 @@
     const d = await store.get({ latest: null, snapshots: {}, excused: {} });
     const snap = d.snapshots[d.latest];
     if (!snap) return;
-    const courseOf = new Map(list.map((r) => [r, courseIn(snap, absKey(r))]));
-    const complete = !document.querySelector(".MuiTablePagination-root") && [...courseOf.values()].every(Boolean);
+    // Hours in no course (Mentoring and the like) share one record, Calc.OTHER (no portal absent count, so no baseAbsent).
+    const keyOf = new Map(list.map((r) => [r, markKeyOf(snap, r)]));
+    const complete = !document.querySelector(".MuiTablePagination-root") && [...keyOf.values()].every(Boolean);
     const m = (d.excused[d.latest] = d.excused[d.latest] || {});
     let changed = false;
-    for (const c of snap.courses) {
+    for (const c of [...snap.courses, { code: Calc.OTHER, absent: null }]) {
       const key = c.code || c.name;
-      const rows = list.filter((r) => courseOf.get(r) === c).map((r) => ({ k: `${r.date}|${r.period}`, h: r.h, portal: r.kind }));
+      const rows = list.filter((r) => keyOf.get(r) === key).map((r) => ({ k: `${r.date}|${r.period}`, h: r.h, portal: r.kind }));
       const before = m[key]?.rows || [];
       const after = reconcileMarks(before, rows, complete);
       const base = complete ? c.absent ?? m[key]?.baseAbsent : m[key]?.baseAbsent ?? c.absent; // a complete list checked every mark
@@ -1033,19 +1095,19 @@
     const sem = absCourse?.semester || d.latest;
     const m = (d.excused[sem] = d.excused[sem] || {});
     for (const r of list) {
-      const c = courseIn(d.snapshots[sem], absKey(r));
-      if (!c) continue;
+      const key = markKeyOf(d.snapshots[sem], r);
+      if (!key) continue;
       const k = `${r.date}|${r.period}`;
-      const rows = (m[c.code || c.name]?.rows || []).filter((x) => x.k !== k);
+      const rows = (m[key]?.rows || []).filter((x) => x.k !== k);
       if (choice !== "abs") rows.push({ k, h: r.h, s: choice, gone: false });
-      if (rows.length) m[c.code || c.name] = { rows, baseAbsent: c.absent ?? undefined }; else delete m[c.code || c.name];
+      if (rows.length) m[key] = { rows, baseAbsent: courseIn(d.snapshots[sem], key)?.absent ?? undefined }; else delete m[key];
     }
     await store.set({ excused: d.excused });
   }
   function absBodyNodes(on) { // everything in the drawer body, for the Mark hours switch on or off
     const snap = absData.snap;
-    const selOf = (r) => { const u = (absData.excused[absKey(r)]?.rows || []).find((x) => x.k === `${r.date}|${r.period}` && !x.gone); return u ? (u.s === "cc" || u.s === "med" ? u.s : "later") : "abs"; };
-    const opts = { on, choices: CHOICES, selOf, canMark: (r) => !!courseIn(snap, absKey(r)),
+    const selOf = (r) => { const u = (absData.excused[markKeyOf(snap, r)]?.rows || []).find((x) => x.k === `${r.date}|${r.period}` && !x.gone); return u ? (u.s === "cc" || u.s === "med" ? u.s : "later") : "abs"; };
+    const opts = { on, choices: CHOICES, selOf, canMark: (r) => !!snap && !!markKeyOf(snap, r),
       pick: async (r, choice) => { await markAbs([r], choice); await refreshAbsData(); drawAbsBody(false); },
       pickDay: async (list, choice) => { await markAbs(list, choice); await refreshAbsData(); drawAbsBody(false); } };
     let preview = null;
@@ -1129,7 +1191,7 @@
     const rows = parseAllAbsences();
     if (!rows.length) { // no absences at all (or not drawn yet): during setup, give the table a few seconds, then carry on
       absEmptyAt ||= Date.now();
-      if (Date.now() - absEmptyAt > 5000) setupStep("abs", "/main/attendence", null);
+      if (Date.now() - absEmptyAt > 5000) setupStep("abs", "/main/attendence", "plan"); // nothing to mark: straight on to the Put a bunk tour
       return;
     }
     const sig = JSON.stringify(rows);
@@ -1140,11 +1202,11 @@
       const d = await store.get({ latest: null });
       await store.set({ absentList: { sem: d.latest, at: Date.now(), rows } });
       await syncMarksFromList(rows);
-      setupStep("abs", "/main/attendence", null);
     }
     absCourse = null;
     absRows = rows;
     await renderAbsDrawer();
+    if (allCourses) setupStep("abs", "/main/attendence", "plan", () => setTimeout(marksTour, 600)); // after the drawer is drawn
   }
 
   // The pill + drawer for absent hours, shared by the all-courses list (absRows = every course, absCourse null) and a single course's page.

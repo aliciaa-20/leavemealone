@@ -5,6 +5,7 @@ const Calc = {
   DETAIN: 75,       // below this: detained, whatever minimum the user sets
   ESE: 85,          // the overall needed for ESE; medical leave stops being added at this point
   STALE_DAYS: 3,    // saved numbers older than this are called out (popup banner, daily alert)
+  OTHER: "__other", // excused[sem][OTHER]: marks on absent hours that belong to no course (Mentoring and the like)
   percent(a, s) {
     return s > 0 ? (a / s) * 100 : 0;
   },
@@ -99,14 +100,23 @@ const Calc = {
         staleAdj, staleMarks, stale: staleAdj || staleMarks,
       };
     });
+    // Hours in no course (Mentoring and the like) are not in the portal's numbers yet but count in the overall at the end. Only the
+    // ones you mark count, in the overall only and as held classes: Later / C add attended and conducted, M adds conducted and medical.
+    const other = { later: 0, cc: 0, med: 0, goneHrs: 0 };
+    const oe = exc && exc[Calc.OTHER];
+    if (oe) for (const r of oe.rows) {
+      if (r.gone) { other.goneHrs += r.h; continue; }
+      other[r.s === "cc" || r.s === "med" ? r.s : "later"] += r.h;
+    }
+    other.excusedHrs = other.later + other.cc + other.med;
     // Co-curricular claims (typed or marked on Absent Details) add to the overall aggregate only.
     const sum = (k) => courses.reduce((n, c) => n + c[k], 0);
-    const cc = ((adj && adj.cocurricular) || 0) + sum("ccHrs"); // typed hours are extra classes the portal has not added yet, so they count with or without the Co-curricular column
-    const withCc = sum("attended") + cc, scheduled = sum("scheduled");
+    const cc = ((adj && adj.cocurricular) || 0) + sum("ccHrs") + other.cc; // typed hours are extra classes the portal has not added yet, so they count with or without the Co-curricular column
+    const withCc = sum("attended") + other.later + cc, scheduled = sum("scheduled") + other.excusedHrs;
     // Medical leave (policy text): only considered when the aggregate with co-curricular is
     // at least 74.5%, and only applied when it is below 85%. In that band the hours are
     // added to the overall attended; otherwise they are just reported.
-    const medical = sum("medHrs");
+    const medical = sum("medHrs") + other.med;
     const pct = Calc.percent(withCc, scheduled);
     const medicalState = !medical ? "none" : pct < Calc.FLOOR ? "below" : pct < Calc.ESE ? "applies" : "not-needed";
     const medicalAdded = medicalState === "applies" ? medical : 0;
@@ -115,7 +125,7 @@ const Calc = {
       overall: {
         attended: withCc + medicalAdded, scheduled, cocurricular: cc,
         medical, medicalState,
-        withoutMedical: withCc, ccIncluded: !!snap.hasCc, goneHrs: sum("goneHrs"),
+        withoutMedical: withCc, ccIncluded: !!snap.hasCc, goneHrs: sum("goneHrs") + other.goneHrs, other,
       },
     };
   },
