@@ -149,8 +149,6 @@
   let planKey = null, planSaved = ""; // which semester's saved bunk plan planSel holds, and what was last written for it
   let planSel = new Map();       // dayKey -> Set(periods SKIPPED) | null (whole day skipped). The view shows ticked = attending.
   let planMonth = 0;             // months after the first plannable month
-  let todayPick = new Set();     // periods ticked on the "skip today?" card
-  let todayFor = "";             // which day that selection belongs to
   const courseOpen = new Set();  // Overview rows opened to show what each course needs
   const accOpen = new Set();     // which accordions are open ("per", "budget")
   let growBars = true;           // bars grow once when the drawer opens or the tab changes, not on every click
@@ -195,6 +193,15 @@
   }
 
   const today0 = () => Cal.day0();
+  // Today's classes that haven't ended yet: the only part of today you can still bunk (the planner and the Overview card share this).
+  const leftToday = () => { const now = new Date(), m = now.getHours() * 60 + now.getMinutes(); return Plan.sortedClassesOn(today0(), A.tt).filter((x) => !(Plan.endMinutes(x.time) <= m)); };
+  // Today in the plan is always a list of periods (never null = "the whole day"), and loses classes once they have ended.
+  function pruneToday() {
+    const k = Cal.key(today0()), v = planSel.get(k);
+    if (!planSel.has(k) || !A?.tt) return;
+    const left = new Set(leftToday().map((x) => x.period)), keep = new Set([...(v || left)].filter((p) => left.has(p)));
+    if (keep.size) planSel.set(k, keep); else planSel.delete(k);
+  }
   const courseIn = (snap, key) => snap?.courses.find((x) => (x.code || x.name) === key); // course key = code || name
 
   // A course as "NAME / code" (students know the subject, not the code). `extra` goes after the code.
@@ -212,14 +219,16 @@
     }
     if (!cls.length) return null;
     const dkey = Cal.key(date);
-    if (todayFor !== dkey) { todayFor = dkey; todayPick = new Set(); }
+    // The ticks here ARE the Put a bunk plan for this day (planSel), so they are saved and show up in the planner.
+    const sel = planSel.get(dkey), todayPick = planSel.has(dkey) ? (sel || new Set(cls.map((x) => x.period))) : new Set();
+    const setPick = (set) => { if (set.size) planSel.set(dkey, set); else planSel.delete(dkey); rerender(); };
     const ofName = Plan.courseOf(eff.courses), courseOf = (x) => ofName(x.name);
     const impactOf = (list) => { const m = {}; for (const x of list) { const c = courseOf(x); if (c) m[c.key] = (m[c.key] || 0) + 1; } return Plan.impact(eff, m, "now", {}, t); };
     const okAlone = (x) => { const c = courseOf(x); if (!c) return null; const r = impactOf([x]).rows[0]; return !r || r.safe; };
     const picked = cls.filter((x) => todayPick.has(x.period));
     const nOk = cls.filter((x) => okAlone(x)).length;
     const when = +date === +t0 ? "Today" : +date === +Cal.addDays(t0, 1) ? "Tomorrow" : "Next class day";
-    const flip = (period) => { todayPick.has(period) ? todayPick.delete(period) : todayPick.add(period); rerender(); };
+    const flip = (period) => { const n = new Set(todayPick); n.has(period) ? n.delete(period) : n.add(period); setPick(n); };
 
     let result;
     if (!picked.length) result = h("p", { class: "sub" }, nOk ? `You can bunk ${nOk} of ${plural(cls.length, "class")} and stay at ${threshold}% or more. Tap classes to see what a bunk costs.` : `Bunking any of these would put a course below ${threshold}%.`);
@@ -229,7 +238,6 @@
         h("div", { class: "row" }, h("span", {}, `Bunk ${plural(picked.length, "class")}`), h("span", {}, h("span", { class: "sub" }, `${im.overall.before.toFixed(2)}% to `), h("b", { class: bad.length ? "bad" : "good" }, `${im.overall.after.toFixed(2)}%`))),
         h("p", { class: "sub" }, bad.length ? `${bad.map((r) => `${r.code || r.name} drops to ${r.after.toFixed(0)}%`).join(", ")}: below ${threshold}%.` : `Every course stays at ${threshold}% or more.`));
     }
-    const canPlan = +date > +t0;
     return h("div", { class: "blk today" },
       h("div", { class: "thead" }, h("b", { class: "h3" }, when), h("span", { class: "sub" }, `${plural(cls.length, "class")}, ${dayLabel(date)}`)),
       cls.map((x) => {
@@ -242,9 +250,9 @@
       }),
       result,
       h("div", { class: "tact" },
-        nOk && picked.length < nOk ? h("button", { class: "btn sm", "data-key": "today-safe", onclick: () => { todayPick = new Set(cls.filter((x) => okAlone(x)).map((x) => x.period)); rerender(); } }, "Pick the ones I can bunk") : null,
-        picked.length ? h("button", { class: "btn sm", "data-key": "today-clear", onclick: () => { todayPick = new Set(); rerender(); } }, "Clear") : null,
-        canPlan ? h("button", { class: "btn sm", "data-key": "today-plan", onclick: () => { planSel = new Map([[dkey, picked.length ? new Set(picked.map((x) => x.period)) : null]]); planMonth = monthOffset(Cal.addDays(today0(), 1), date); tab = "plan"; growBars = true; calShown = null; rerender(); } }, "Open in planner") : null));
+        nOk && picked.length < nOk ? h("button", { class: "btn sm", "data-key": "today-safe", onclick: () => setPick(new Set(cls.filter((x) => okAlone(x)).map((x) => x.period))) }, "Pick the ones I can bunk") : null,
+        picked.length ? h("button", { class: "btn sm", "data-key": "today-clear", onclick: () => setPick(new Set()) }, "Clear") : null,
+        picked.length ? h("button", { class: "btn sm", "data-key": "today-plan", onclick: () => { planMonth = 0; if (planSel.size) accOpen.add("per"); tab = "plan"; growBars = true; calShown = null; rerender(); } }, "Open in planner") : null));
   }
 
   // What a course needs, in plain words, with the real dates of its next classes when the timetable is saved.
@@ -353,6 +361,8 @@
         h("button", { class: "btn solid cta", "data-key": "open-tt", onclick: () => location.assign("/main/timeTable") }, "Open timetable", ico("right")));
     }
     const from = Cal.addDays(today0(), 1);
+    const left = leftToday(), first = left.length ? today0() : from; // the first day you can still pick: today while a class is left
+    pruneToday();
     // A saved "mse" basis only holds while MSE is still ahead; `line` is the fraction that counts as safe.
     const basis = Plan.resolveBasis(A.basis, from);
     const esePct = Plan.eseOf(A.eseTarget); // ESE: the overall target, 85% unless you change it
@@ -370,10 +380,12 @@
     const bud = Plan.budgets({ eff, tt: A.tt, basis, t: line, from });
     const best = basis === "now" ? Plan.bestDays({ eff, tt: A.tt, courses, basis, t: line, from }) : null; // before an exam any safe day is as good as another
     const remaining = basis !== "now" ? Plan.remainingHours(A.tt, courses, from, end) : {};
+    if (basis !== "now" && left.length && end && end >= today0()) { const of = Plan.courseOf(courses); for (const x of left) { const c = of(x.name); if (c) remaining[c.key] = (remaining[c.key] || 0) + 1; } } // today's classes still to come
     const impactFor = (sel) => { const { missed, unknown } = Plan.missedFor(sel, A.tt, courses); return { ...Plan.impact(eff, missed, basis, remaining, line), unknown }; };
     const res = impactFor(planSel);
     // A day gets the coral outline when a currently-safe plan would tip below the line if you added it.
-    const riskOf = (k) => res.safe && !impactFor(new Map([...planSel, [k, null]])).safe;
+    const todayKey = Cal.key(today0());
+    const riskOf = (k) => res.safe && !impactFor(new Map([...planSel, [k, k === todayKey ? new Set(left.map((x) => x.period)) : null]])).safe;
     const clear = () => { planSel = new Map(); rerender(); };
 
     const out = [];
@@ -440,19 +452,20 @@
     // ---- calendar
     if (!past) {
       out.push(h("div", { class: "sec" }, h("span", {}, "Pick days"), h("span", { class: "sub" }, "tap as many as you like")));
-      out.push(h("div", { "data-tour": "plan-cal" }, calendarView(from, Cal.semesterEnd(from), end, linePct, riskOf)));
+      out.push(h("div", { "data-tour": "plan-cal" }, calendarView(first, Cal.semesterEnd(from), end, linePct, riskOf)));
     }
 
     if (planSel.size) {
       // ---- ticks: ticked = you bunk it. A picked day starts with every class ticked; untick the ones you'll attend. The state is "periods skipped" (see Plan.setAttend).
       const days = [...planSel.keys()].sort().map((k) => {
-        const d = Cal.parse(k), cls = Plan.classesOn(d, A.tt), sk = planSel.get(k);
+        const d = Cal.parse(k), isToday = +d === +today0(), cls = isToday ? left : Plan.classesOn(d, A.tt), sk = planSel.get(k);
         return [
           h("div", { class: "pday" }, h("b", {}, dayLabel(d)), h("span", { class: "sub" }, `${sk ? sk.size : cls.length} of ${cls.length} bunked`)),
           cls.map((c) => {
             const ticked = sk ? sk.has(c.period) : true;
             return h("button", { class: "per", role: "checkbox", "aria-checked": String(ticked), "aria-label": `Bunk ${nicePeriod(c.period)}, ${c.name}`, "data-key": `per-${k}-${c.period}`, onclick: () => {
-              const next = Plan.setAttend(cls.map((x) => x.period), sk, c.period, ticked);
+              let next = Plan.setAttend(cls.map((x) => x.period), sk, c.period, ticked);
+              if (isToday && next === null) next = new Set(cls.map((x) => x.period)); // today is always a list: null would mean classes that have ended too
               if (next === undefined) planSel.delete(k); else planSel.set(k, next);
               rerender();
             } },
@@ -605,12 +618,13 @@
       planKey = snap.semester;
       const today = Cal.key(today0());
       planSel = new Map((A.bunkPlan?.[planKey] || []).filter(([k]) => k >= today).map(([k, v]) => [k, v && new Set(v)]));
+      pruneToday();
       planSaved = planOut();
     }
     const eff = Calc.actual(snap, A.adj, A.exc, { medInCourse: Plan.medInCourse(A.medBeforeMse) }); // your actual attendance: everything in the drawer uses it
     effMarks = eff;
     effPortal = Calc.effective(snap, {}, {}); // what the portal itself shows, for the "portal" line
-    const sig = JSON.stringify([eff, A.exc, threshold, A.open, snap.semester, A.sortBy, A.basis, A.eseTarget, A.tt, tab, [...courseOpen], [...todayPick], [...planSel].map(([k, v]) => [k, v && [...v]]), planMonth, [...accOpen]]);
+    const sig = JSON.stringify([eff, A.exc, threshold, A.open, snap.semester, A.sortBy, A.basis, A.eseTarget, A.tt, tab, [...courseOpen], [...planSel].map(([k, v]) => [k, v && [...v]]), planMonth, [...accOpen]]);
     if (sig === attSig && host?.isConnected) return;
     await ensureHost();
     attSig = sig;
@@ -1251,7 +1265,7 @@
         profileId = id;
         switching = false;
         if (swapped) { // another student's data: drop what this tab was showing for the last one
-          planSel = new Map(); planKey = null; todayPick = new Set(); courseOpen.clear(); planMonth = 0;
+          planSel = new Map(); planKey = null; courseOpen.clear(); planMonth = 0;
           attSig = ""; absSig = ""; ttSig = ""; absData = null; absQuick = ""; absCourse = null; absRows = []; lastRead = ""; // the absent drawer, too: nothing of the last student stays on screen
         }
         tick();
