@@ -752,6 +752,11 @@
         { before: show, target: () => q("plan-cal"), title: "Pick days", text: "Tap the days you want off. The dots are that day's classes; a red outline means that day would take you under the line." },
         { before: pickDemo, target: () => q("plan-per"), title: "Untick what you'll attend", text: ["Every class on a picked day is ticked as bunked. Going to one of them? ", h("span", { class: "tour-em" }, "Untick it"), "."] },
         { before: () => { accOpen.delete("per"); show(); }, target: () => q("plan-hero"), title: "Safe or not", text: "The answer for your picks: safe to bunk or not, and where you land. Your picks are saved for next time." },
+        { before: show, title: "You're all set", text: "So, what now?", choices: [
+          { label: "Let's sort my absent hours first only", sub: "Mark co-curricular and medical so your % is right", run: async () => { await store.set({ setup: { s: "sort", at: Date.now() } }); location.assign("/main/absence"); } }, // opens the drawer with Mark hours on (openSort)
+          { label: "Come, let's put a bunk", sub: "Pick a day off, see where you land", run: show },
+          { label: "Bidbidi bro, I'll only see", sub: "Close this and look around", run: () => { tab = "overview"; if (attOpen) setOpen(false); else rerender(); } },
+        ] },
       ],
       onEnd: () => { planTour = null; if (demo && planSel.has(demo) && planSel.get(demo) === null) { planSel.delete(demo); rerender(); } },
     });
@@ -1197,14 +1202,15 @@
       // One course: the numbers the drawer shows (co-curricular and medical count in the course too); all courses: the overall only.
       const now = absCourse ? Calc.actual(snap, absData.adjust, absData.excused, { medInCourse: Plan.medInCourse(absData.med) }) : Calc.effective(snap, absData.adjust, absData.excused);
       const bp = Calc.percent(base.overall.attended, base.overall.scheduled), np = Calc.percent(now.overall.attended, now.overall.scheduled);
-      const note = markNote(snap.courses.reduce((n, c) => n + markedHrs(absData.excused[c.code || c.name]?.rows, snap.hasCc), 0), now.courses.reduce((n, c) => n + c.excusedHrs, 0), snap.hasCc);
+      const note = markNote(snap.courses.reduce((n, c) => n + markedHrs(absData.excused[c.code || c.name]?.rows, snap.hasCc), 0), now.courses.reduce((n, c) => n + c.excusedHrs + c.extraHrs, 0), snap.hasCc);
       const cb = absCourse && base.courses.find((c) => c.key === absCourse.key), cn = absCourse && now.courses.find((c) => c.key === absCourse.key);
       const pc = (c) => Calc.percent(c.attended, c.scheduled);
       // Each line says what it measures: the big number is the overall (all courses), the small one this course only.
-      preview = h("div", { class: "it2 main" }, h("div", { class: "row" }, h("span", {}, h("b", {}, "With your marks")), h("span", { class: "sub" }, "Portal's % to yours")),
+      // The numbers are pinned to the top of the drawer (.pin, sticky) so a mark further down shows its effect; the hint and legend scroll away.
+      preview = [h("div", { class: "it2 main pin" }, h("div", { class: "row" }, h("span", {}, h("b", {}, "With your marks")), h("span", { class: "sub" }, "Portal's % to yours")),
         h("div", { class: "row" }, h("span", { class: "sub" }, "All courses"), h("span", { class: "big" }, `${bp.toFixed(2)}% to `, h("b", { class: np > bp ? "good" : "" }, `${np.toFixed(2)}%`))),
-        cb && cn ? h("div", { class: "row" }, h("span", { class: "sub" }, "This course only"), h("span", { class: "sub" }, `${pc(cb).toFixed(2)}% to `, h("b", { class: pc(cn) > pc(cb) ? "good" : "" }, `${pc(cn).toFixed(2)}%`))) : null,
-        on ? h("p", { class: "sub" }, "Each mark saves straight away. Tap A to undo one. Whole day marks every hour of that day.") : null, on ? legendEl(true) : null, on ? note : null);
+        cb && cn ? h("div", { class: "row" }, h("span", { class: "sub" }, "This course only"), h("span", { class: "sub" }, `${pc(cb).toFixed(2)}% to `, h("b", { class: pc(cn) > pc(cb) ? "good" : "" }, `${pc(cn).toFixed(2)}%`))) : null),
+        on ? h("div", { class: "abhelp" }, h("p", { class: "sub" }, "Each mark saves straight away. Tap A to undo one. Whole day marks every hour of that day."), legendEl(true), note) : null];
     }
     // Hours you marked that the portal has since updated (one course only): confirm they are really present now.
     const gone = absCourse ? (absData.excused[absCourse.key]?.rows || []).filter((r) => r.gone) : [];
@@ -1288,6 +1294,15 @@
     absRows = rows;
     await renderAbsDrawer();
     if (allCourses) setupStep("abs", "/main/attendence", "plan", () => setTimeout(marksTour, 600)); // after the drawer is drawn
+    if (allCourses) openSort();
+  }
+  // The end of the tour's "Let's sort my absent hours first": land on the list with the drawer open and Mark hours on.
+  async function openSort() {
+    const { setup } = await store.get({ setup: null });
+    if (setup?.s !== "sort" || Date.now() - setup.at > 10 * 60 * 1000) return;
+    await store.set({ setup: null });
+    setAbsOpen(true);
+    absMark = true; drawAbsBody();
   }
 
   // The pill + drawer for absent hours, shared by the all-courses list (absRows = every course, absCourse null) and a single course's page.

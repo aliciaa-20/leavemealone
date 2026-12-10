@@ -141,7 +141,7 @@ const UI = (() => {
     sem && `semester label: ${sem}`, syncedAt && `last read ${Math.max(0, Math.round((Date.now() - syncedAt) / 3600000))}h ago`,
     Number.isFinite(ttDays) && `timetable days: ${ttDays}`, Number.isFinite(absentRows) && `absent rows saved: ${absentRows}`, found,
   ].filter(Boolean);
-  const ABOUT = { by: "Alicia & Antony Co.", repo: "https://github.com/antiiiiny/leavemealone", upi: "antonyjoyukken@ptyes", notAffiliated: "Unofficial. Not affiliated with CHRIST (Deemed to be University)." };
+  const ABOUT = { by: "Alicia & Antony Co.", repo: "https://github.com/antiiiiny/leavemealone", reviews: "https://chromewebstore.google.com/detail/leavemealone/komhapklhkoicjaklcanacmnfgcffceb/reviews", upi: "antonyjoyukken@ptyes", notAffiliated: "Unofficial. Not affiliated with CHRIST (Deemed to be University)." };
   const chip = (kind, text, title) => h("span", { class: `chip ${kind}`, title }, text);
   const bar = (pct, thr) =>
     h("div", { class: "bar" },
@@ -364,9 +364,10 @@ const UI = (() => {
     const back = h("button", { class: "btn sm", onclick: () => go(-1) }, "Back");
     const advance = () => { const a = steps[i]?.next; if (a) { end(true); a.run(); } else go(1); };
     const next = h("button", { class: "btn solid sm", onclick: advance }, "Next");
+    const skip = h("button", { class: "link", onclick: () => end(false) }, "Skip tour");
     const card = h("div", { class: "tour-card", role: "dialog", "aria-modal": "true", "aria-label": "Quick tour" },
       count, prog, lead, title, text, extra,
-      h("div", { class: "tour-act" }, h("button", { class: "link", onclick: () => end(false) }, "Skip tour"), h("span", { class: "tour-btns" }, back, next)));
+      h("div", { class: "tour-act" }, skip, h("span", { class: "tour-btns" }, back, next)));
     const root = h("div", { class: "tour cue" }, h("div", { class: "tour-block" }), hole, card);
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -421,14 +422,18 @@ const UI = (() => {
       text.replaceChildren(...[s.text].flat());
       lead.replaceChildren(...(s.lead ? [s.lead] : []));
       lead.hidden = !s.lead;
-      extra.replaceChildren(...(s.body ? [s.body] : []));
-      extra.hidden = !s.body;
+      // choices = [{ label, run }]: the step ends with a pick of what to do next (one button each, the first one solid) instead of Next / Skip.
+      const picks = s.choices?.map((c, k) => h("button", { class: `tour-pick${k ? "" : " first"}`, onclick: () => { end(true); c.run(); } },
+        h("span", {}, h("b", {}, c.label), c.sub ? h("span", { class: "ps" }, c.sub) : null), ico("right"))); // the first is the one to push: gold
+      extra.replaceChildren(...(picks ? [h("div", { class: "tour-picks" }, picks)] : s.body ? [s.body] : []));
+      next.hidden = skip.hidden = !!picks;
+      extra.hidden = !s.body && !picks;
       back.disabled = i === 0;
       next.textContent = s.label || s.next?.label || (i === steps.length - 1 ? "Done" : "Next");
       target?.scrollIntoView({ block: "nearest" });
       place();
       follow(); // the drawer, dock and scrolling may still be moving: keep the box on the target until they settle
-      next.focus({ preventScroll: true });
+      (picks?.[0] || next).focus({ preventScroll: true });
     }
 
     const onKey = (e) => {

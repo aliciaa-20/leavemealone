@@ -83,6 +83,14 @@ const Calc = {
       const f = c.absent != null && total > c.absent ? c.absent / total : 1; // never more than the portal's absent hrs
       const later = sums.later * f, cc = sums.cc * f, med = sums.med * f;
       const excusedHrs = later + cc + med;
+      // Marked hours beyond the portal's absent count: the absent list already has them, the course table doesn't yet (a course the
+      // portal still shows as 0 / 0, or a table synced before the list). They are classes held but not in the portal's numbers, so
+      // they count like hours in no course (overall only: Later / C attended + conducted, M conducted + medical) and stop counting by
+      // themselves once the table catches up. Not when the portal's absent count has gone DOWN since you marked: it may have updated a
+      // marked hour, and counting the rest would count it twice (the old cap, and the review flag, cover that).
+      const shrunk = !!e && c.absent != null && e.baseAbsent != null && c.absent < e.baseAbsent;
+      const over = shrunk ? 0 : 1 - f;
+      const extra = { later: sums.later * over, cc: sums.cc * over, med: sums.med * over };
       // Review flags. Typed hours: the portal's scheduled count moved (it may now include them). Marks: the portal shows
       // FEWER absent hours than when you marked (it may have updated one you marked) and the absent page hasn't sorted it
       // out yet (no gone hours). A new absence (more absent hours) is normal and never flags anything.
@@ -92,7 +100,7 @@ const Calc = {
         ...c,
         key,
         adj: x,
-        excusedHrs, goneHrs, laterHrs: later, ccHrs: cc, medHrs: med,
+        excusedHrs, goneHrs, laterHrs: later, ccHrs: cc, medHrs: med, extra, extraHrs: extra.later + extra.cc + extra.med,
         portalAttended: c.attended,
         portalScheduled: c.scheduled,
         attended: c.attended + (x.att || 0) + later,
@@ -109,14 +117,18 @@ const Calc = {
       other[r.s === "cc" || r.s === "med" ? r.s : "later"] += r.h;
     }
     other.excusedHrs = other.later + other.cc + other.med;
+    // The marked hours past each course's portal count (see extra above) join them: held, not in the portal's numbers yet.
+    const beyond = { later: 0, cc: 0, med: 0 };
+    for (const c of courses) for (const k in beyond) beyond[k] += c.extra[k];
+    const beyondHrs = beyond.later + beyond.cc + beyond.med;
     // Co-curricular claims (typed or marked on Absent Details) add to the overall aggregate only.
     const sum = (k) => courses.reduce((n, c) => n + c[k], 0);
-    const cc = ((adj && adj.cocurricular) || 0) + sum("ccHrs") + other.cc; // typed hours are extra classes the portal has not added yet, so they count with or without the Co-curricular column
-    const withCc = sum("attended") + other.later + cc, scheduled = sum("scheduled") + other.excusedHrs;
+    const cc = ((adj && adj.cocurricular) || 0) + sum("ccHrs") + other.cc + beyond.cc; // typed hours are extra classes the portal has not added yet, so they count with or without the Co-curricular column
+    const withCc = sum("attended") + other.later + beyond.later + cc, scheduled = sum("scheduled") + other.excusedHrs + beyondHrs;
     // Medical leave (policy text): only considered when the aggregate with co-curricular is
     // at least 74.5%, and only applied when it is below 85%. In that band the hours are
     // added to the overall attended; otherwise they are just reported.
-    const medical = sum("medHrs") + other.med;
+    const medical = sum("medHrs") + other.med + beyond.med;
     const pct = Calc.percent(withCc, scheduled);
     const medicalState = !medical ? "none" : pct < Calc.FLOOR ? "below" : pct < Calc.ESE ? "applies" : "not-needed";
     const medicalAdded = medicalState === "applies" ? medical : 0;

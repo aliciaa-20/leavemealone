@@ -24,7 +24,7 @@ const save = (patch) => chrome.storage.local.set(patch).then(load);
 
 function load() {
   return chrome.storage.local
-    .get({ threshold: 75, alerts: true, snapshots: {}, latest: null, adjust: {}, excused: {}, timetable: null, bunkBasis: "now", eseTarget: null, absentList: null, tour: {}, medBeforeMse: true, profile: null, profiles: {}, supportAsk: null })
+    .get({ threshold: 75, alerts: true, snapshots: {}, latest: null, adjust: {}, excused: {}, timetable: null, bunkBasis: "now", eseTarget: null, absentList: null, tour: {}, medBeforeMse: true, profile: null, profiles: {}, supportAsk: null, installedAt: null, rateAsk: 0 })
     .then((d) => {
       D = d;
       d.threshold = Plan.minOf(d.threshold);
@@ -225,7 +225,7 @@ function drawAll() {
   const staleBox = stale ? h("div", { class: "stale", role: "status" },
     h("span", {}, h("b", {}, `These numbers are ${Math.floor((Date.now() - snap.syncedAt) / 86400000)} days old.`), " Open CUE attendance to refresh them."),
     h("button", { class: "btn sm", onclick: () => chrome.tabs.create({ url: CUE_URL }) }, "Refresh")) : null;
-  const supportBox = stale ? null : supportCard(); // never on top of the stale warning
+  const supportBox = stale ? null : rateCard() || supportCard(); // never on top of the stale warning; one ask at a time
   // what-if: with a timetable the next `skip` classes are charged to their own courses; without one only the overall is known
   const wiFrom = Cal.addDays(Cal.day0(), 1);
   wi = skip && D.timetable ? Plan.nextClasses(D.timetable, eff.courses, wiFrom, skip) : null;
@@ -457,6 +457,22 @@ function supportCard() {
       h("button", { class: "link", onclick: () => save({ supportAsk: "done" }) }, "No thanks")));
 }
 
+// The ask for a review (and a star, an issue or a hand on GitHub): 2 days, 1 week and 2 weeks after install (installedAt, set by
+// background.js). rateAsk counts the asks answered: "Rate it" ends them all, anything else moves on to the next one.
+const RATE_DAYS = [2, 7, 14];
+function rateCard() {
+  const n = D.rateAsk || 0;
+  if (!D.installedAt || n >= RATE_DAYS.length || Date.now() - D.installedAt < RATE_DAYS[n] * 86400000) return null;
+  const next = () => save({ rateAsk: n + 1 });
+  const go = (url, done) => () => save({ rateAsk: done ? RATE_DAYS.length : n + 1 }).then(() => chrome.tabs.create({ url }));
+  return h("div", { class: "support rate", role: "status" },
+    h("span", {}, h("b", {}, "Liking leavemealone?"), " A quick review on the Chrome Web Store helps your batchmates find it. Or star it, raise an issue or pitch in on GitHub."),
+    h("span", { class: "row" },
+      h("button", { class: "btn solid sm", onclick: go(UI.ABOUT.reviews, true) }, "Rate it"),
+      h("button", { class: "btn sm", onclick: go(UI.ABOUT.repo) }, "GitHub"),
+      h("button", { class: "link", onclick: next }, "Later")));
+}
+
 // Help & support, always the last block of the popup (outside Settings). withTour: the tour needs synced data.
 function helpBlock(withTour) {
   const row = (label, help, btn) => h("div", { class: "it2 set opt" }, h("span", { class: "lab" }, label), h("div", { class: "help" }, help), h("div", { class: "ctl-r" }, btn)); // same option row as Settings (setRow)
@@ -464,6 +480,7 @@ function helpBlock(withTour) {
   return h("div", { class: "blk helpblk", "data-tour": "help" },
     h("div", { class: "setgrp-t" }, "Help & support"),
     row("Chip in", "UPI or a star on GitHub. It stays free either way.", open("#support", "Open")),
+    row("Leave a review", "Helps other students find it on the Chrome Web Store", h("button", { class: "btn sm", onclick: () => chrome.tabs.create({ url: UI.ABOUT.reviews }) }, "Rate")),
     row("Report a bug", "Opens a short form that files it on GitHub", open("#report", "Report")),
     withTour ? row("Quick tour", "Replays this tour now and the pill tour on your next CUE visit", h("button", { class: "btn sm", onclick: () => chrome.storage.local.set({ tour: {} }).then(() => { D.tour = {}; startTour(); }) }, "Replay")) : null,
     null);

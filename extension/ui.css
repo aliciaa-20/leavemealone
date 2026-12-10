@@ -90,6 +90,11 @@ svg.ic { width: 16px; height: 16px; flex: none; }
 .it2 .p { font-size: var(--t17); }
 .it2 .p + .chip { min-width: 104px; text-align: center; }
 .it2.main { padding: var(--s4) 0; }
+/* "With your marks" on the absent drawer: pinned to the drawer's top edge while the hours scroll (the drawer is the scroller; top
+   cancels its padding, the negative margin the .blk card's, so the bar spans the card). Opaque, with a hairline under it. */
+.it2.main.pin { position: sticky; top: calc(-1 * var(--s4)); z-index: 3; margin: 0 calc(-1 * var(--s4)); padding: var(--s4); background: var(--card-base); border-bottom: 1px solid var(--edge); border-radius: var(--r-card) var(--r-card) 0 0; } /* it sits in the .blk card: same colour, same top corners */
+.abhelp { padding-top: var(--s3); }
+.abhelp > p.sub { margin: 0 0 var(--s2); }
 .it2.main .row > :first-child > b { font: 500 var(--t17) var(--font-head); display: block; }
 .it2.minor { font-size: var(--t13); color: var(--mute); position: relative; }
 .it2.minor b { font-weight: 500; color: var(--ink); font-family: var(--font-body); font-size: var(--t13); }
@@ -497,6 +502,16 @@ body.cue .hero .v { font-size: 44px; }
 .tour-k { font-weight: 600; } /* A / C / M / L in their legend colours (set inline) */
 .tour-body { margin-top: var(--s4); }
 .tour-lead { margin: var(--s4) 0 var(--s2); }
+.tour-picks { display: grid; gap: var(--s2); }
+.tour [hidden] { display: none !important; } /* .btn sets display, which beat the hidden attribute (Done showed beside the choices) */
+.tour-pick { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); width: 100%; padding: 12px 14px; text-align: left; color: var(--ink); background: var(--card2); border: 1px solid var(--edge); border-radius: var(--r-ctl); box-shadow: var(--hi); font: inherit; cursor: pointer; transition: background-color var(--d-hover) var(--ease), border-color var(--d-hover) var(--ease); }
+.tour-pick:hover { border-color: color-mix(in srgb, var(--pick) 55%, transparent); }
+.tour-pick b { display: block; font: 500 var(--t15) var(--font-head); }
+.tour-pick .ps { display: block; margin-top: 2px; font-size: var(--t13); color: var(--mute); }
+.tour-pick svg { flex: none; width: 16px; height: 16px; color: var(--mute); }
+.tour-pick.first { background: var(--pick); color: var(--onpick); border-color: transparent; box-shadow: var(--sh-sel); }
+.tour-pick.first .ps, .tour-pick.first svg { color: var(--onpick); opacity: .75; }
+.tour-pick.first:hover { background: color-mix(in srgb, var(--pick) 88%, white); }
 .tour-lead .brand { display: flex; align-items: center; gap: var(--s3); }
 .tour-lead .brand img { width: 44px; height: 44px; border-radius: var(--r-ctl); }
 .tour-lead .brand b { display: block; font: 500 var(--t17) var(--font-head); }
@@ -537,6 +552,8 @@ body.cue .hero .v { font-size: 44px; }
 /* popup: the "chip in" card (first open, until answered), quieter than the stale warning and never chip-loud */
 .support { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--card); font-size: var(--t13); line-height: 1.4; }
 .support .row { flex: none; gap: var(--s2); }
+.support.rate { flex-direction: column; align-items: stretch; } /* three actions: the text gets the full width, the buttons go under it */
+.support.rate .row { justify-content: flex-end; }
 .helpblk { margin-top: var(--s4); padding-bottom: var(--s3); }
 .helpblk .setgrp-t { padding-top: var(--s3); }
 .creditblk { margin-top: var(--s4); text-align: center; } /* under the Help & support tile, not inside it */
