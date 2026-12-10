@@ -774,7 +774,7 @@
       steps: [
         { before: () => { if (attOpen) setOpen(false); }, label: "Start the tour", title: "Welcome to leavemealone",
           lead: h("div", { class: "brand" }, h("img", { src: chrome.runtime.getURL("icons/icon-128.png"), alt: "" }), h("div", {}, h("b", {}, "leavemealone"), h("span", { class: "sub" }, "Accurate attendance for CUE"))),
-          text: ["Take the tour: it ", h("b", {}, "sets everything up for you"), " on the way (your minimum, your timetable, your absent hours) in about two minutes. Skip it and the planner and marking stay empty until you find those pages yourself. It's the easiest way to get started."] },
+          text: ["Your attendance, sorted. Let's set you up: takes 2 mins. It does the boring part for you: timetable, absent hours, all loaded."] },
         { before: () => { if (attOpen) setOpen(false); }, title: "First, your minimum", text: "The lowest % you want to stay above. Every number, chip and alert is judged against it. The university's line is 75%.",
           body: UI.slider(A?.threshold ?? 75, { min: Plan.ESE_MIN, max: 100, marks: [75, 80, 85, 90, 95], label: "minimum attendance", key: "tour-min", onchange: (v) => store.set({ threshold: v }) }) },
         { before: () => { if (attOpen) setOpen(false); }, target: () => shell?.pill, title: "Your attendance", text: "This pill shows your overall %. Click it to open the full breakdown." },
