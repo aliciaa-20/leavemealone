@@ -474,8 +474,10 @@ function creditBlock() {
   return h("div", { class: "creditblk" }, h("div", { class: "credit" }, "Developed by ", h("b", {}, UI.ABOUT.by)), h("div", { class: "sub" }, UI.ABOUT.notAffiliated));
 }
 
+// Opens CUE on Course Overview (the portal opens Calendar View; content.js clicks the tab when it sees goOverview), on the planner for "Plan on CUE".
 function openBtn(text = "Open CUE") {
-  return h("button", { class: "btn solid cta", onclick: () => chrome.tabs.create({ url: CUE_URL }) }, text, ico("out"));
+  const go = () => chrome.storage.local.set({ goOverview: { at: Date.now(), tab: /plan/i.test(text) ? "plan" : null } }).then(() => chrome.tabs.create({ url: CUE_URL }));
+  return h("button", { class: "btn solid cta", onclick: go }, text, ico("out"));
 }
 
 load();

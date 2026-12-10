@@ -229,6 +229,58 @@ const UI = (() => {
     return h("span", { class: "stp", role: "group", "aria-label": label }, dec, input, inc);
   };
 
+  // Continuous slider with dots on the marks, plus the number to type (no - / +). It is magnetic only when you slow down: a drag that
+  // eases off within ZONE of a mark snaps to it, carrying on past the zone lets go, and each mark snaps once per drag, so a normal
+  // sweep never catches. Keys: arrows 0.5, Page Up/Down 5. onchange is debounced while dragging and flushed on release.
+  const slider = (value, { min, max, marks = [], label, key, onchange, unit = "%" }) => {
+    const ZONE = 0.8, SLOW = 12; // in value units, and value units per second
+    const rnd = (n) => Math.round(n * 10) / 10, clamp = (n) => Math.min(max, Math.max(min, rnd(n)));
+    const pos = (v) => `${((v - min) / (max - min)) * 100}%`;
+    let cur = clamp(value), last = { v: cur, t: 0 }, held = null, timer = 0;
+    const used = new Set();
+    const fill = h("span", { class: "sl-fill" });
+    const dots = marks.map((m) => h("i", { class: "sl-dot", style: `left:${pos(m)}` }));
+    const range = h("input", { class: "sl-in", type: "range", min, max, step: 0.1, value: cur, "aria-label": label, "data-key": key ? `${key}-range` : null });
+    const num = h("input", { class: "sl-num", type: "text", inputmode: "decimal", autocomplete: "off", "aria-label": `${label} (${unit})`, "data-key": key ? `${key}-val` : null });
+    const emit = (now) => { clearTimeout(timer); if (now) onchange(cur); else timer = setTimeout(() => onchange(cur), 150); };
+    const paint = () => {
+      range.value = cur; range.setAttribute("aria-valuetext", `${cur}${unit}`);
+      fill.style.width = pos(cur);
+      dots.forEach((d, i) => d.classList.toggle("on", marks[i] <= cur));
+      if (num.getRootNode().activeElement !== num) num.value = String(cur);
+    };
+    const set = (v, now) => { v = clamp(v); if (v === cur) { paint(); return; } cur = v; paint(); emit(now); };
+    range.addEventListener("pointerdown", () => { used.clear(); held = null; last = { v: +range.value, t: performance.now() }; });
+    range.addEventListener("input", () => {
+      const raw = +range.value, t = performance.now();
+      const speed = (Math.abs(raw - last.v) / Math.max(1, t - last.t)) * 1000;
+      last = { v: raw, t };
+      if (held != null && Math.abs(raw - held) > ZONE) held = null; // kept going: let go of the mark
+      if (held == null && speed < SLOW) {
+        const m = marks.find((x) => !used.has(x) && Math.abs(raw - x) <= ZONE);
+        if (m != null) { held = m; used.add(m); }
+      }
+      set(held ?? raw, false);
+    });
+    range.addEventListener("change", () => emit(true));
+    range.addEventListener("keydown", (e) => {
+      const d = { ArrowLeft: -0.5, ArrowDown: -0.5, ArrowRight: 0.5, ArrowUp: 0.5, PageDown: -5, PageUp: 5 }[e.key];
+      if (e.key === "Home" || e.key === "End") { e.preventDefault(); set(e.key === "Home" ? min : max, true); }
+      else if (d) { e.preventDefault(); set(cur + d, true); }
+      e.stopPropagation();
+    });
+    const commit = () => { const n = parseFloat(num.value); if (Number.isNaN(n)) { num.value = String(cur); return; } set(n, true); num.value = String(cur); };
+    num.addEventListener("focus", () => num.select());
+    num.addEventListener("input", () => { num.value = num.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 5); }); // typing "8" on the way to "85" must not save 8
+    num.addEventListener("keydown", (e) => { if (e.key === "Enter") num.blur(); else if (e.key === "Escape") { num.value = String(cur); num.blur(); } e.stopPropagation(); });
+    num.addEventListener("blur", commit);
+    paint();
+    return h("div", { class: "sl", role: "group", "aria-label": label },
+      h("div", { class: "sl-top" }, h("span", { class: "sub" }, label[0].toUpperCase() + label.slice(1)), h("span", { class: "sl-val" }, num, unit)),
+      h("div", { class: "sl-track" }, h("span", { class: "sl-rail" }, fill, dots), range),
+      h("div", { class: "sl-lab", "aria-hidden": "true" }, marks.map((m) => h("span", { style: `left:${pos(m)}` }, String(m)))));
+  };
+
   const toggle = (on, onchange, label, key) =>
     h("button", { class: `sw${on ? " on" : ""}`, role: "switch", "aria-checked": String(on), "aria-label": label, "data-key": key, onclick: () => onchange(!on) });
 
@@ -307,12 +359,13 @@ const UI = (() => {
     const prog = h("div", { class: "tour-prog", "aria-hidden": "true" }, ...steps.map(() => h("i")));
     const title = h("div", { class: "h3" });
     const text = h("p", { class: "sub" });
+    const lead = h("div", { class: "tour-lead" }); // a step's optional opener above its title (the branding on the welcome step)
     const extra = h("div", { class: "tour-body" }); // a step's optional control (the minimum stepper), under its text
     const back = h("button", { class: "btn sm", onclick: () => go(-1) }, "Back");
     const advance = () => { const a = steps[i]?.next; if (a) { end(true); a.run(); } else go(1); };
     const next = h("button", { class: "btn solid sm", onclick: advance }, "Next");
     const card = h("div", { class: "tour-card", role: "dialog", "aria-modal": "true", "aria-label": "Quick tour" },
-      count, prog, title, text, extra,
+      count, prog, lead, title, text, extra,
       h("div", { class: "tour-act" }, h("button", { class: "link", onclick: () => end(false) }, "Skip tour"), h("span", { class: "tour-btns" }, back, next)));
     const root = h("div", { class: "tour cue" }, h("div", { class: "tour-block" }), hole, card);
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -366,10 +419,12 @@ const UI = (() => {
       [...prog.children].forEach((e, k) => e.classList.toggle("on", k <= i));
       title.textContent = s.title;
       text.replaceChildren(...[s.text].flat());
+      lead.replaceChildren(...(s.lead ? [s.lead] : []));
+      lead.hidden = !s.lead;
       extra.replaceChildren(...(s.body ? [s.body] : []));
       extra.hidden = !s.body;
       back.disabled = i === 0;
-      next.textContent = s.next?.label || (i === steps.length - 1 ? "Done" : "Next");
+      next.textContent = s.label || s.next?.label || (i === steps.length - 1 ? "Done" : "Next");
       target?.scrollIntoView({ block: "nearest" });
       place();
       follow(); // the drawer, dock and scrolling may still be moving: keep the box on the target until they settle
@@ -379,6 +434,7 @@ const UI = (() => {
     const onKey = (e) => {
       if (!live) return;
       const inCard = e.composedPath().includes(card);
+      if (e.composedPath().some((x) => x.tagName === "INPUT")) return; // a control in the step (the minimum slider / number) keeps its own keys
       if (e.key === "Escape") end(false);
       else if (e.key === "ArrowRight" || (e.key === "Enter" && !inCard)) advance();
       else if (e.key === "ArrowLeft") go(-1);
@@ -406,5 +462,5 @@ const UI = (() => {
     return { refresh: place, end: () => end(false), get active() { return live; } };
   };
 
-  return { h, diag, eseFlag, semRank, semOrder, DETAIN, detain, STEADY, SUSEGAD, vibeTag, vibeLead, tipOn, tour, absentSummary, absentDays, daySeg, hrsOf, plural, fmt, tone, dayLabel, niceDate, nicePeriod, startTime, ico, sep, chip, bar, TAGLINE, mustText, breakTag, ABOUT, placeThumb, tween, pills, stepper, toggle, acc };
+  return { h, diag, eseFlag, semRank, semOrder, DETAIN, detain, STEADY, SUSEGAD, vibeTag, vibeLead, tipOn, tour, absentSummary, absentDays, daySeg, hrsOf, plural, fmt, tone, dayLabel, niceDate, nicePeriod, startTime, ico, sep, chip, bar, TAGLINE, mustText, breakTag, ABOUT, placeThumb, tween, pills, stepper, slider, toggle, acc };
 })();

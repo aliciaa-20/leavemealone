@@ -28,7 +28,8 @@
     {
       "resources": [
         "ui.css",
-        "fonts/SpaceGrotesk.woff2"
+        "fonts/SpaceGrotesk.woff2",
+        "icons/icon-128.png"
       ],
       "matches": [
         "https://cue.christuniversity.in/*"

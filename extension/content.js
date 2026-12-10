@@ -772,8 +772,11 @@
     drawerTour = UI.tour({
       mount: host.shadowRoot,
       steps: [
+        { before: () => { if (attOpen) setOpen(false); }, label: "Start the tour", title: "Welcome to leavemealone",
+          lead: h("div", { class: "brand" }, h("img", { src: chrome.runtime.getURL("icons/icon-128.png"), alt: "" }), h("div", {}, h("b", {}, "leavemealone"), h("span", { class: "sub" }, "Accurate attendance for CUE"))),
+          text: ["Take the tour: it ", h("b", {}, "sets everything up for you"), " on the way (your minimum, your timetable, your absent hours) in about two minutes. Skip it and the planner and marking stay empty until you find those pages yourself. It's the easiest way to get started."] },
         { before: () => { if (attOpen) setOpen(false); }, title: "First, your minimum", text: "The lowest % you want to stay above. Every number, chip and alert is judged against it. The university's line is 75%.",
-          body: stepper(A?.threshold ?? 75, { min: Plan.ESE_MIN, max: 100, decimals: 1, label: "minimum attendance", key: "tour-min", live: true, onchange: (v) => store.set({ threshold: v }) }) },
+          body: UI.slider(A?.threshold ?? 75, { min: Plan.ESE_MIN, max: 100, marks: [75, 80, 85, 90, 95], label: "minimum attendance", key: "tour-min", onchange: (v) => store.set({ threshold: v }) }) },
         { before: () => { if (attOpen) setOpen(false); }, target: () => shell?.pill, title: "Your attendance", text: "This pill shows your overall %. Click it to open the full breakdown." },
         { before: show("overview"), target: () => q("hero"), title: "Where you stand", text: "Your overall %, with the hours you've marked added in. Below it: how many classes you can bunk, or need to attend." },
         { before: show("overview"), target: () => q("course"), title: "Every course", text: "Each course shows its own % and how many classes you can bunk. Tap one to see what it needs." },
@@ -879,10 +882,13 @@
   // [semester, summary hours] when the summary card doesn't match the saved read; tickAtt flips back after the read.
   let flipBack = null, flipAt = 0;
   const flipTried = new Set();
-  function flipToOverview(sel, saved) {
+  // stay = open Course Overview and leave it there: a first run (nothing saved on this browser yet, so the setup and tour start
+  // on the table, without the "nothing to read" notice first) or the popup's "Plan on CUE" (goOverview).
+  function flipToOverview(sel, saved, stay) {
     const card = pair(document.querySelector('[aria-label^="Overall attendance"]')?.textContent);
     const ov = document.querySelector('[role="tab"][aria-controls="overview-panel"]');
     const sem = semester();
+    if (stay && ov) { flipBack = null; ov.click(); return true; }
     if (!card || !ov || sem === "unknown") return false;
     if (saved && JSON.stringify(saved.overall) === JSON.stringify(card)) return false; // the saved read is current
     const key = JSON.stringify([sem, card]);
@@ -897,7 +903,9 @@
     const snap = parseCourses();
     const readKey = snap ? JSON.stringify([snap.semester, snap.overall, snap.courses]) : "";
     if (snap && attSig && readKey === lastRead && Date.now() - lastReadAt < 30000 && dock?.isConnected && shell && dock.contains(shell.drawer)) return;
-    const d = await store.get({ threshold: 75, latest: null, snapshots: {}, adjust: {}, excused: {}, sortBy: "portal", timetable: null, timetableSem: null, bunkBasis: "now", eseTarget: null, medBeforeMse: true, bunkPlan: {}, absentList: null });
+    const d = await store.get({ threshold: 75, latest: null, snapshots: {}, adjust: {}, excused: {}, sortBy: "portal", timetable: null, timetableSem: null, bunkBasis: "now", eseTarget: null, medBeforeMse: true, bunkPlan: {}, absentList: null, goOverview: null });
+    const go = d.goOverview && Date.now() - d.goOverview.at < 60000 ? d.goOverview : null; // the popup's "Plan on CUE", for the tab it opened
+    if (d.goOverview && (!go || snap)) { store.set({ goOverview: null }); if (go?.tab) { tab = go.tab; attOpen = true; } } // used once: the table is showing (or it expired)
     const fix = {};
     for (const k of ["snapshots", "adjust", "excused", "bunkPlan"]) if (plainKeys(d[k], MERGE[k])) fix[k] = d[k];
     if (d.timetableSem && plain(d.timetableSem) !== d.timetableSem) fix.timetableSem = plain(d.timetableSem);
@@ -914,7 +922,7 @@
         const b = flipBack; flipBack = null; b.isConnected && b.click(); // nothing to read: go back and carry on as before
         return;
       }
-      if (otherTab && flipToOverview(sel, d.snapshots[semester()])) return;
+      if (otherTab && flipToOverview(sel, d.snapshots[semester()], !Object.keys(d.snapshots).length || !!go)) return;
       const saved = otherTab && (d.snapshots[semester()] || d.snapshots[d.latest]);
       if (!saved) { noteUnread(); return; }
       view = saved;
