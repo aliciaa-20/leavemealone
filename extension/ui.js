@@ -307,11 +307,12 @@ const UI = (() => {
     const prog = h("div", { class: "tour-prog", "aria-hidden": "true" }, ...steps.map(() => h("i")));
     const title = h("div", { class: "h3" });
     const text = h("p", { class: "sub" });
+    const extra = h("div", { class: "tour-body" }); // a step's optional control (the minimum stepper), under its text
     const back = h("button", { class: "btn sm", onclick: () => go(-1) }, "Back");
     const advance = () => { const a = steps[i]?.next; if (a) { end(true); a.run(); } else go(1); };
     const next = h("button", { class: "btn solid sm", onclick: advance }, "Next");
     const card = h("div", { class: "tour-card", role: "dialog", "aria-modal": "true", "aria-label": "Quick tour" },
-      count, prog, title, text,
+      count, prog, title, text, extra,
       h("div", { class: "tour-act" }, h("button", { class: "link", onclick: () => end(false) }, "Skip tour"), h("span", { class: "tour-btns" }, back, next)));
     const root = h("div", { class: "tour cue" }, h("div", { class: "tour-block" }), hole, card);
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -365,6 +366,8 @@ const UI = (() => {
       [...prog.children].forEach((e, k) => e.classList.toggle("on", k <= i));
       title.textContent = s.title;
       text.replaceChildren(...[s.text].flat());
+      extra.replaceChildren(...(s.body ? [s.body] : []));
+      extra.hidden = !s.body;
       back.disabled = i === 0;
       next.textContent = s.next?.label || (i === steps.length - 1 ? "Done" : "Next");
       target?.scrollIntoView({ block: "nearest" });

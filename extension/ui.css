@@ -494,6 +494,8 @@ body.cue .hero .v { font-size: 44px; }
 .tour-card .h3 { margin-top: 6px; font-size: 19px; }
 .tour-card > .sub { margin: 10px 0 0; font-size: var(--t15); line-height: 1.55; color: var(--ink); opacity: .9; }
 .tour-em { color: var(--bad); text-decoration: underline; text-underline-offset: 3px; }
+.tour-k { font-weight: 600; } /* A / C / M / L in their legend colours (set inline) */
+.tour-body { margin-top: var(--s4); }
 .tour-prog { display: flex; gap: 4px; margin: var(--s2) 0 var(--s1); }
 .tour-prog i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); transition: background-color var(--d-acc) var(--ease); }
 .tour-prog i.on { background: var(--gold); }

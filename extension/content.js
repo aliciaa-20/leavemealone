@@ -686,7 +686,8 @@
       steps: [
         { before: () => setAbsOpen(false), target: () => absShell?.pill, title: "Every absent hour", text: "This pill counts the hours the portal lists as absent. Click it to see them by day." },
         { before: open(false), target: () => absShell?.markBtn, title: "Mark hours", text: ["Was an hour co-curricular, medical, or were you actually there? Turn on ", h("span", { class: "tour-em" }, "Mark hours"), "."] },
-        { before: open(true), target: () => q(".arow .seg"), title: "A, C, M or L", text: "C is co-curricular, M is medical. L is for a class you attended that the portal hasn't updated yet: it counts as attended now. A puts it back to absent." },
+        { before: open(true), target: () => q(".arow .seg"), title: "A, C, M or L", text: ((k) => [k("cc", "C"), " is ", k("cc", "co-curricular"), ", ", k("med", "M"), " is ", k("med", "medical"), ". ", k("later", "L"), " is for a class you attended that the portal hasn't updated yet: it counts as attended now. ", k("abs", "A"), " puts it back to ", k("abs", "absent"), "."])(
+          (s, word) => h("b", { class: "tour-k", style: `color:${CHOICES.find((c) => c.s === s).color}` }, word)) }, // the same colours as the A / C / M / L legend
         { before: open(true), target: () => q(".dayseg"), title: "A whole day at once", text: "Out for a fest or sick all day? Whole day marks every hour of that day." },
         { before: open(true), target: () => q(".it2.main"), title: "Your numbers, with your marks", text: "Marks save at once and show everywhere. When the portal catches up and drops a marked hour, the extension notices, so nothing counts twice." },
         { title: "Next: Put a bunk", text: "Back to your attendance to plan a bunk.", next: { label: "Show me", run: () => { done = true; } } },
@@ -746,6 +747,8 @@
     drawerTour = UI.tour({
       mount: host.shadowRoot,
       steps: [
+        { before: () => { if (attOpen) setOpen(false); }, title: "First, your minimum", text: "The lowest % you want to stay above. Every number, chip and alert is judged against it. The university's line is 75%.",
+          body: stepper(A?.threshold ?? 75, { min: Plan.ESE_MIN, max: 100, decimals: 1, label: "minimum attendance", key: "tour-min", live: true, onchange: (v) => store.set({ threshold: v }) }) },
         { before: () => { if (attOpen) setOpen(false); }, target: () => shell?.pill, title: "Your attendance", text: "This pill shows your overall %. Click it to open the full breakdown." },
         { before: show("overview"), target: () => q("hero"), title: "Where you stand", text: "Your overall %, with the hours you've marked added in. Below it: how many classes you can bunk, or need to attend." },
         { before: show("overview"), target: () => q("course"), title: "Every course", text: "Each course shows its own % and how many classes you can bunk. Tap one to see what it needs." },
@@ -796,10 +799,14 @@
 
   // When the page has no readable course table for 5 seconds (grid view, or the portal changed its markup), say so instead of
   // leaving a stale pill or nothing at all. In grid view the notice can flip the portal's own toggle back to table view.
-  let unreadSince = 0, unreadShown = false;
+  let unreadSince = 0, unreadShown = false, unreadReady = false;
   async function noteUnread() {
-    if (!unreadSince) { unreadSince = Date.now(); setTimeout(tick, 5200); return; } // no DOM change may come to re-check us
-    if (unreadShown || Date.now() - unreadSince < 5000) return;
+    // The portal shows its own "Getting your CUE ready" loader first, sometimes for a while: until any of its page (semester box, tabs,
+    // summary card) is there, the clock doesn't start, so a slow load isn't called unreadable. A page that never renders still gets the notice after 30s.
+    const rendered = !!document.querySelector('[role="combobox"], [role="tab"], [aria-label^="Overall attendance"]');
+    if (!unreadSince) { unreadSince = Date.now(); unreadReady = rendered; setTimeout(tick, rendered ? 5200 : 30200); return; } // no DOM change may come to re-check us
+    if (rendered && !unreadReady) { unreadReady = true; unreadSince = Date.now(); setTimeout(tick, 5200); return; } // loaded now: give it the usual 5s
+    if (unreadShown || Date.now() - unreadSince < (rendered ? 5000 : 30000)) return;
     unreadShown = true;
     await ensureHost();
     const grid = !!document.querySelector('[role="progressbar"][aria-label$=" attendance"]') && !!document.querySelector('[aria-label="table view"]');
@@ -843,6 +850,24 @@
     const body = ["**Type:** Bug", "**Where:** Attendance page", "", "The pill could not read the attendance page.", "", "---", "Added automatically (counts and view names only, no numbers or names):", ...lines.map((l) => `- ${l}`)].join("\n");
     window.open(`${UI.ABOUT.repo}/issues/new?title=${encodeURIComponent("[Bug] Couldn't read the attendance page")}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
   }
+  // Calendar View / Daily Log: the portal renders the course table only on the Course Overview tab. Flip there once per
+  // [semester, summary hours] when the summary card doesn't match the saved read; tickAtt flips back after the read.
+  let flipBack = null, flipAt = 0;
+  const flipTried = new Set();
+  function flipToOverview(sel, saved) {
+    const card = pair(document.querySelector('[aria-label^="Overall attendance"]')?.textContent);
+    const ov = document.querySelector('[role="tab"][aria-controls="overview-panel"]');
+    const sem = semester();
+    if (!card || !ov || sem === "unknown") return false;
+    if (saved && JSON.stringify(saved.overall) === JSON.stringify(card)) return false; // the saved read is current
+    const key = JSON.stringify([sem, card]);
+    if (flipTried.has(key)) return false;
+    flipTried.add(key);
+    flipBack = sel; flipAt = Date.now();
+    ov.click();
+    setTimeout(tick, 6100); // no DOM change may come to give up on a read that never arrives
+    return true;
+  }
   async function tickAtt() {
     const snap = parseCourses();
     const readKey = snap ? JSON.stringify([snap.semester, snap.overall, snap.courses]) : "";
@@ -855,8 +880,16 @@
     if (Object.keys(fix).length) await store.set(fix);
     let view = snap;
     if (!snap) {
-      // Calendar View (the portal's default tab now) and Daily Log have no course data: show the last Course Overview read instead of an error.
-      const otherTab = !!document.querySelector('[role="tab"][aria-selected="true"]:not([aria-controls="overview-panel"])');
+      // Calendar View (the portal's default tab now) and Daily Log have no course data. When nothing is saved yet, or the summary
+      // card's hours differ from the last read, flip to Course Overview, read it, and flip back (flipBack); else show the last read.
+      const sel = document.querySelector('[role="tab"][aria-selected="true"]');
+      const otherTab = !!sel && sel.getAttribute("aria-controls") !== "overview-panel";
+      if (flipBack) {
+        if (Date.now() - flipAt < 6000) return; // flipped: waiting for the table
+        const b = flipBack; flipBack = null; b.isConnected && b.click(); // nothing to read: go back and carry on as before
+        return;
+      }
+      if (otherTab && flipToOverview(sel, d.snapshots[semester()])) return;
       const saved = otherTab && (d.snapshots[semester()] || d.snapshots[d.latest]);
       if (!saved) { noteUnread(); return; }
       view = saved;
@@ -870,6 +903,7 @@
       d.snapshots[snap.semester] = snap;
       const latest = UI.semOrder(d.snapshots)[0];
       if (!same || snap.syncedAt !== prev.syncedAt || d.latest !== latest) await store.set({ snapshots: d.snapshots, latest });
+      if (flipBack) { const b = flipBack; flipBack = null; attSig = ""; if (b.isConnected) { b.click(); return; } } // read while flipped: back to the tab they were on
     }
     renderAtt({
       snap: view, threshold: Plan.minOf(d.threshold), adj: d.adjust[view.semester], exc: d.excused[view.semester],
@@ -1280,7 +1314,7 @@
     syncGutter();
     if (r !== lastRoute) { // page changed: clear the old UI, and a drawer left open on the last page shrinks back to its pill
       if (lastRoute !== null) { absOpen = false; attOpen = false; absShell = null; absCourse = null; shell = null; drawerTour?.end(); tourChecked = false; }
-      dock?.replaceChildren(); attSig = ""; absSig = ""; ttSig = ""; unreadSince = 0; unreadShown = false; lastRoute = r;
+      dock?.replaceChildren(); attSig = ""; absSig = ""; ttSig = ""; unreadSince = 0; unreadShown = false; flipBack = null; lastRoute = r;
     }
     if (!r) {
       host?.remove();
