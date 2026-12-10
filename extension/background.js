@@ -16,10 +16,23 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name !== "daily-check") return;
-  chrome.storage.local.get({ threshold: 75, snapshots: {}, latest: null, adjust: {}, excused: {}, alerts: true, timetable: null, medBeforeMse: true }, (d) => {
+  chrome.storage.local.get({ threshold: 75, snapshots: {}, latest: null, adjust: {}, excused: {}, alerts: true, timetable: null, medBeforeMse: true, absentList: null }, (d) => {
     if (d.alerts === false) return; // turned off in the popup settings
     const snap = d.snapshots[d.latest];
-    const eff = snap ? Calc.actual(snap, d.adjust[d.latest], d.excused[d.latest], { medInCourse: Plan.medInCourse(d.medBeforeMse) }) : null; // your actual attendance, the same numbers as the drawer
+    // The saved all-courses absent list, by course, when it is this semester's. Hours the portal itself labels co-curricular or medical
+    // count as soon as the absent pages record them (reconcileMarks); until the student opens those pages again, count them here too,
+    // so a co-curricular hour the portal already knows about can't raise a detain alert (issue #7).
+    const list = snap && d.absentList?.sem === d.latest ? d.absentList.rows || [] : [];
+    const keyOf = (r) => (r.code && r.code.toUpperCase() !== "N/A" ? r.code : r.name); // the same as content.js absKey
+    const exc = { ...(d.excused[d.latest] || {}) };
+    for (const r of list) {
+      const key = keyOf(r), c = snap.courses.find((x) => (x.code || x.name) === key);
+      if (!c || r.kind === "abs" || !r.kind) continue;
+      const k = `${r.date}|${r.period}`, rec = exc[key] || { rows: [], baseAbsent: c.absent ?? undefined };
+      if (rec.rows.some((x) => x.k === k)) continue;
+      exc[key] = { ...rec, rows: [...rec.rows, { k, h: r.h, s: r.kind, p: true }] };
+    }
+    const eff = snap ? Calc.actual(snap, d.adjust[d.latest], exc, { medInCourse: Plan.medInCourse(d.medBeforeMse) }) : null; // your actual attendance, the same numbers as the drawer
     if (snap) snap.courses = eff.courses;
     let title = "Attendance check";
     let message;
@@ -30,8 +43,14 @@ chrome.alarms.onAlarm.addListener((a) => {
       const ageDays = (Date.now() - snap.syncedAt) / 86400000;
       if (low.length) {
         const detained = low.filter((c) => (c.attended / c.scheduled) * 100 < Calc.DETAIN).length; // the university's detain line
-        title = detained ? `Pakka detain: ${detained} course${detained > 1 ? "s" : ""} below 75%` : `Low attendance in ${low.length} course(s)`;
+        // A notification is no place for the joke tag: it read as a verdict and scared people (issue #7). Say the number plainly.
+        title = detained ? `Below 75% in ${detained} course${detained > 1 ? "s" : ""}` : `Low attendance in ${low.length} course${low.length > 1 ? "s" : ""}`;
         message = low.map((c) => `${c.code || c.name} ${((c.attended / c.scheduled) * 100).toFixed(0)}%`).join(", ");
+        // Absent hours in those courses that nobody has marked yet: some may be co-curricular or medical the portal hasn't labelled.
+        const lowKeys = new Set(low.map((c) => c.code || c.name));
+        const unmarked = list.filter((r) => lowKeys.has(keyOf(r)) && (!r.kind || r.kind === "abs") && !(exc[keyOf(r)]?.rows || []).some((x) => x.k === `${r.date}|${r.period}`))
+          .reduce((n, r) => n + (r.h || 1), 0);
+        if (unmarked) message += `. ${unmarked}h absent not marked yet: if any were co-curricular or medical, mark them C or M on Absence Details and they count`;
       } else if (ageDays > Calc.STALE_DAYS) {
         message = `Data is ${Math.floor(ageDays)} days old. Open the CUE attendance page to refresh.`;
       }

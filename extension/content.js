@@ -68,10 +68,33 @@
     return { name, code, key: code || name, type: meta[1] || "", attended: p[0], scheduled: p[1], absent: Math.max(0, p[1] - p[0]) };
   }
 
+  // A completed semester ("[Semester Completed]") has another layout: no tabs, no table and no overall card, only a "Course-wise
+  // Attendance" list of accordions whose header reads NAME, then Total / Present / Absent / Percent, each a caption with its value
+  // after it. The Absent value is a button labelled "View N absences for NAME". No codes; the overall is the sum of the courses (issue #8).
+  const PAST = '[role="button"][aria-label^="View "][aria-label*=" absences for "]';
+  function parsePast() {
+    const courses = [...document.querySelectorAll(PAST)].map((btn) => {
+      const head = btn.closest(".MuiAccordionSummary-content") || btn.closest("button")?.parentElement;
+      if (!head) return null;
+      const val = (label) => {
+        const cap = [...head.querySelectorAll("span")].find((s) => s.textContent.trim().toLowerCase() === label);
+        const n = parseFloat(cap?.nextElementSibling?.textContent || "");
+        return Number.isFinite(n) ? n : null;
+      };
+      const name = (head.querySelector("p")?.textContent || "").trim();
+      const scheduled = val("total"), attended = val("present"), absent = val("absent");
+      if (!name || scheduled == null || attended == null) return null;
+      return { name, code: "", key: name, type: "", attended, scheduled, absent: absent ?? Math.max(0, scheduled - attended) };
+    }).filter(Boolean);
+    if (!courses.length) return null;
+    const sum = (k) => +courses.reduce((n, c) => n + c[k], 0).toFixed(2);
+    return { semester: semester(), syncedAt: Date.now(), overall: [sum("attended"), sum("scheduled")], courses, hasCc: null, via: "past" };
+  }
+
   function parseCourses() {
     const table = document.querySelector(COURSE_TABLE);
     const cards = table ? [] : [...document.querySelectorAll(CARD)];
-    if (!table && !cards.length) return null;
+    if (!table && !cards.length) return parsePast();
     const courses = table ? [...table.querySelectorAll("tbody tr")].map(parseRow).filter(Boolean) : cards.map(parseCard).filter(Boolean);
     if (!courses.length) return null;
     const overallText = document.querySelector('[aria-label^="Overall attendance"]')?.textContent;
@@ -90,7 +113,9 @@
       const label = b.getAttribute("aria-label") || b.textContent || "";
       const tr = b.closest(`${COURSE_TABLE} tr`);
       const card = b.closest(CARD);
-      if ((tr && /view details/i.test(label)) || card) {
+      const past = b.matches?.(PAST) ? b.getAttribute("aria-label").replace(/^.*? absences for /, "").trim() : ""; // a completed semester's Absent button
+      if (past) store.set({ lastCourse: { semester: semester(), key: past, name: past, at: Date.now() } });
+      else if ((tr && /view details/i.test(label)) || card) {
         const c = card ? parseCard(card) : parseRow(tr);
         if (c) store.set({ lastCourse: { semester: semester(), key: c.key, name: c.name, at: Date.now() } });
       } else if (/^view absent details/i.test(label)) {
@@ -845,7 +870,7 @@
   }
   // Opens a pre-filled GitHub issue (the person reviews it and presses Submit). It says what the page looked like, never what it said.
   function reportUnread() {
-    const found = `found: table ${document.querySelector(COURSE_TABLE) ? "yes" : "no"}, grid cards ${document.querySelectorAll(CARD).length}, view toggle ${document.querySelector('[aria-label="table view"]') ? "yes" : "no"}, tabs ${document.querySelectorAll('[role="tab"]').length}`;
+    const found = `found: table ${document.querySelector(COURSE_TABLE) ? "yes" : "no"}, grid cards ${document.querySelectorAll(CARD).length}, past-semester courses ${document.querySelectorAll(PAST).length}, view toggle ${document.querySelector('[aria-label="table view"]') ? "yes" : "no"}, tabs ${document.querySelectorAll('[role="tab"]').length}`;
     const lines = UI.diag({ version: chrome.runtime.getManifest().version, page: location.pathname, sem: semester(), found });
     const body = ["**Type:** Bug", "**Where:** Attendance page", "", "The pill could not read the attendance page.", "", "---", "Added automatically (counts and view names only, no numbers or names):", ...lines.map((l) => `- ${l}`)].join("\n");
     window.open(`${UI.ABOUT.repo}/issues/new?title=${encodeURIComponent("[Bug] Couldn't read the attendance page")}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
