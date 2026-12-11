@@ -1,5 +1,7 @@
 # Handoff
-Last updated: 2026-12-11 · branch main · version 1.0.4 (pushed, not yet published to the Chrome Web Store)
+Last updated: 2026-12-11 · work on branch `dev` · version 1.0.4 (on main, not yet published to the Chrome Web Store)
+
+**Branches (from 2026-12-11):** `main` = production (the release zip refreshes on every push to it; the store publishes only from it). `dev` = work in progress: "push" means push `dev`; "release" means test, bump the version, merge `dev` into `main`, push, then run the store publish. Turn on branch protection for `main` on GitHub (Antony), and aliciaa-20 should work on `dev` too.
 
 ## State in one paragraph
 leavemealone is a buildless MV3 Chrome/Edge extension for the CUE portal, live on the Chrome Web Store (listing `komhapklhkoicjaklcanacmnfgcffceb`). The portal now opens Attendance on Calendar View, so the extension reads Course Overview by flipping to it and back (or opens it and stays, on a first run). 1.0.4 collects everything since 1.0.3: the tour rework, issue #7 and #8 fixes, marks counting on courses the portal still shows as 0 / 0, the pinned "With your marks" bar, the review reminder, and a cleanup pass. How everything works: `CLAUDE.md`; the maths: `docs/attendance_rules.md`.
@@ -15,7 +17,7 @@ leavemealone is a buildless MV3 Chrome/Edge extension for the CUE portal, live o
 - Fixes from the review pass: switching Put a bunk to "Before MSE" no longer deletes later picks; a Best day adds to the plan instead of replacing it; fractional hour totals use `fmt`; the daily alarm is no longer re-created (and fired) on every update. Stale CSS, exports, comments and docs removed.
 
 ## Open threads
-1. Test 1.0.4 on the live portal (reload the extension and the tab): the Calendar View flip, the first-run tour end to end, the slider's snap (`ZONE`/`SLOW` in `UI.slider` if it feels off), marking on HUMAN CENTRED AI, the pinned bar, the end choices. Then run **Publish to Chrome Web Store**.
+1. 1.0.4 is already on `main` (pushed before the branch split), so the release zip has it. Test it on the live portal (reload the extension and the tab): the Calendar View flip, the first-run tour end to end, the slider's snap (`ZONE`/`SLOW` in `UI.slider` if it feels off), marking on HUMAN CENTRED AI, the pinned bar, the end choices. Then run **Publish to Chrome Web Store**.
 2. Issues #7 and #8 were probably auto-closed by the "Fix #7 / Fix #8" commit message before being tested. Reopen if needed; Sanjay (#7) hasn't answered the screenshot request.
 3. Never confirmed in Chrome: profiles with a second real login, the Import file picker on Windows, grid view for a semester with a Co-curricular column.
 4. Known and left as is (decided 2026-12-11): "Pick the ones I can bunk" picks classes that are each safe alone; students know every hour is counted, even in the same subject.
@@ -35,4 +37,4 @@ leavemealone is a buildless MV3 Chrome/Edge extension for the CUE portal, live o
 - Every `Calc.actual` caller passes `{ medInCourse: Plan.medInCourse(medBeforeMse) }`.
 - A commit message starting "Fix #N" closes issue N on push.
 - No `gh` CLI on this laptop; the GitHub API works from PowerShell's `Invoke-RestMethod`.
-- Contributor aliciaa-20 also pushes (e.g. version bumps): `git pull --rebase` before pushing.
+- Contributor aliciaa-20 also pushes (e.g. version bumps): `git pull --rebase` before pushing. Work goes to `dev`, never straight to `main`.
