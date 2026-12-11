@@ -9,7 +9,7 @@ Open an [issue](https://github.com/antiiiiny/leavemealone/issues). Say which pag
 1. Fork and clone the repo.
 2. `chrome://extensions` → Developer mode → **Load unpacked** → pick the `extension/` folder.
 3. After an edit, press reload on the extension's card and refresh the CUE tab.
-4. Before a pull request: `node --check extension/*.js`.
+4. Before a pull request: `node --check extension/*.js`. Open it against the `dev` branch; `main` is what users install and only moves on a release.
 
 There is no build step and no dependencies; please keep it that way. How the code fits together is in [CLAUDE.md](CLAUDE.md); the maths rules are in [docs/attendance_rules.md](docs/attendance_rules.md).
 
