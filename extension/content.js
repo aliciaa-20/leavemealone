@@ -172,7 +172,7 @@
   let effMarks = null;           // your actual numbers (same object as `eff` in renderAtt), used by the review notice and the extras block
   let tab = "overview";          // "overview" | "plan"
   let planKey = null, planSaved = ""; // which semester's saved bunk plan planSel holds, and what was last written for it
-  let planSel = new Map();       // dayKey -> Set(periods SKIPPED) | null (whole day skipped). The view shows ticked = attending.
+  let planSel = new Map();       // dayKey -> Set(periods SKIPPED) | null (whole day skipped). Ticked = bunked.
   let planMonth = 0;             // months after the first plannable month
   const courseOpen = new Set();  // Overview rows opened to show what each course needs
   const accOpen = new Set();     // which accordions are open ("per", "budget")
@@ -326,7 +326,7 @@
     const heroNum = h("span", { class: "v", style: `color:var(--${tn})` });
     tween(heroNum, "hero", op, (x) => `${x.toFixed(2)}%`, { animate: A.open, countUp: true });
     const hero = h("div", { class: `hero w-${tn}` },
-      h("div", { class: "row" }, heroNum, h("span", { class: "sub" }, `${fmt(o.attended)} / ${o.scheduled}h`)),
+      h("div", { class: "row" }, heroNum, h("span", { class: "sub" }, `${fmt(o.attended)} / ${fmt(o.scheduled)}h`)),
       bar(op, threshold),
       h("p", { class: "sub" }, UI.vibeLead(op, threshold), h("b", {}, op >= threshold ? "above" : "below"), ` your ${threshold}% minimum`),
       h("p", { class: "sub" }, op < threshold ? (Number.isFinite(Calc.mustAttend(o.attended, o.scheduled, t)) ? `Attend the next ${plural(Calc.mustAttend(o.attended, o.scheduled, t), "class")} to get back to ${threshold}%` : `${threshold}% is out of reach now: a missed class stays missed`)
@@ -397,9 +397,10 @@
     const end = Plan.horizon(basis, from);
     const examName = basis === "mse" ? "MSE" : "ESE";
     const past = basis !== "now" && !!end && end < from; // the cutoff has gone by (exam window still on): a reference, nothing left to plan
-    const picked = planSel.size;
-    planSel = Plan.clipSelection(planSel, end);
-    const dropped = picked - planSel.size;
+    // Days after the cutoff aren't judged here, but they stay in the saved plan (switching back to "After the bunk" shows them again).
+    // This used to overwrite planSel, so flipping to "Before MSE" deleted every later pick for good.
+    const sel = Plan.clipSelection(planSel, end);
+    const dropped = planSel.size - sel.size;
     const courses = eff.courses;
 
     const bud = Plan.budgets({ eff, tt: A.tt, basis, t: line, from });
@@ -407,10 +408,10 @@
     const remaining = basis !== "now" ? Plan.remainingHours(A.tt, courses, from, end) : {};
     if (basis !== "now" && left.length && end && end >= today0()) { const of = Plan.courseOf(courses); for (const x of left) { const c = of(x.name); if (c) remaining[c.key] = (remaining[c.key] || 0) + 1; } } // today's classes still to come
     const impactFor = (sel) => { const { missed, unknown } = Plan.missedFor(sel, A.tt, courses); return { ...Plan.impact(eff, missed, basis, remaining, line), unknown }; };
-    const res = impactFor(planSel);
+    const res = impactFor(sel);
     // A day gets the coral outline when a currently-safe plan would tip below the line if you added it.
     const todayKey = Cal.key(today0());
-    const riskOf = (k) => res.safe && !impactFor(new Map([...planSel, [k, k === todayKey ? new Set(left.map((x) => x.period)) : null]])).safe;
+    const riskOf = (k) => res.safe && !impactFor(new Map([...sel, [k, k === todayKey ? new Set(left.map((x) => x.period)) : null]])).safe;
     const clear = () => { planSel = new Map(); rerender(); };
 
     const out = [];
@@ -425,13 +426,13 @@
         h("div", { class: "help" }, UI.eseFlag(esePct, Plan.ESE_OVERALL), `The rule is ${Plan.ESE_OVERALL}%. Each course still needs ${threshold}%.`),
         h("div", { class: "ctl-r" }, stepper(esePct, { min: Plan.ESE_MIN, max: 100, decimals: 1, label: "ESE target", key: "ese", onchange: (v) => { A.eseTarget = v; store.set({ eseTarget: v }); rerender(); } }))) : null));
     if (A.basis === "mse" && basis === "now") out.push(h("div", { class: "warnbox top" }, h("div", { class: "sub" }, "MSE isn't open for planning (no class days left before it, or it isn't in the calendar), so these are right-now numbers.")));
-    if (dropped) out.push(h("div", { class: "sub note" }, `${plural(dropped, "selected day")} after the ${examName} cutoff ${dropped > 1 ? "were" : "was"} removed.`));
+    if (dropped) out.push(h("div", { class: "sub note" }, `${plural(dropped, "picked day")} after the ${examName} cutoff ${dropped > 1 ? "aren't" : "isn't"} counted here. ${dropped > 1 ? "They stay" : "It stays"} in your plan`));
     if (!Cal.known(from)) out.push(h("div", { class: "warnbox top" }, h("div", { class: "sub" }, "This year's academic calendar isn't in the extension yet, so holidays aren't known.")));
 
     // ---- hero: the answer first, same height in every state so the calendar below never jumps
     const K = res.overall.k;
     const meta = h("div", { class: "meta" },
-      h("span", { class: "sub" }, plural(planSel.size, "day"), sep(), `${plural(K, "class")} bunked`),
+      h("span", { class: "sub" }, plural(sel.size, "day"), sep(), `${plural(K, "class")} bunked`),
       h("button", { class: "btn sm", "data-key": "clear", disabled: !planSel.size, onclick: clear }, "Clear selection"));
     let hero;
     if (past && bud) {
@@ -440,10 +441,10 @@
       hero = h("div", { class: `hero plan w-${tn}` },
         h("div", { class: "v", style: `color:var(--${tn})` }, `${shown.toFixed(2)}%`),
         h("p", {}, lowest ? `Your lowest course (${lowest.code || lowest.name}) counted for ${examName} up to ` : `Your attendance counted for ${examName} up to `, h("b", {}, dayLabel(end)), ", against the ", h("b", {}, `${need}%`), lowest ? " every course needs." : " needed."));
-    } else if (planSel.size) {
+    } else if (sel.size) {
       const after = res.overall.after, gap = Math.abs(after - linePct).toFixed(2);
       const failing = res.rows.filter((r) => !r.safe).length;
-      const names = [...planSel.keys()].sort().map((k) => dayLabel(Cal.parse(k)));
+      const names = [...sel.keys()].sort().map((k) => dayLabel(Cal.parse(k)));
       const list = names.length > 2 ? `${names.length} days` : names.join(" and ");
       const lead = basis !== "now" ? `, you reach ${examName} at ` : ", overall drops to ";
       const tail = cr.overall && !res.overall.safe ? [lead, h("b", {}, `${after.toFixed(2)}%`), `, under the ${linePct}% you need.`]
@@ -480,10 +481,10 @@
       out.push(h("div", { "data-tour": "plan-cal" }, calendarView(first, Cal.semesterEnd(from), end, linePct, riskOf)));
     }
 
-    if (planSel.size) {
+    if (sel.size) {
       // ---- ticks: ticked = you bunk it. A picked day starts with every class ticked; untick the ones you'll attend. The state is "periods skipped" (see Plan.setAttend).
-      const days = [...planSel.keys()].sort().map((k) => {
-        const d = Cal.parse(k), isToday = +d === +today0(), cls = isToday ? left : Plan.classesOn(d, A.tt), sk = planSel.get(k);
+      const days = [...sel.keys()].sort().map((k) => {
+        const d = Cal.parse(k), isToday = +d === +today0(), cls = isToday ? left : Plan.classesOn(d, A.tt), sk = sel.get(k);
         return [
           h("div", { class: "pday" }, h("b", {}, dayLabel(d)), h("span", { class: "sub" }, `${sk ? sk.size : cls.length} of ${cls.length} bunked`)),
           cls.map((c) => {
@@ -525,7 +526,7 @@
     if (best) out.push(best.days.length
       ? h("div", { class: "blk" }, best.days.map((b) => {
           return h("button", { class: `it2 click${planSel.has(b.key) ? " on" : ""}`, "data-key": `best-${b.key}`,
-            onclick: () => { planSel = new Map([[b.key, null]]); planMonth = monthOffset(from, b.date); rerender(); } },
+            onclick: () => { if (planSel.has(b.key)) planSel.delete(b.key); else { planSel.set(b.key, null); lastPicked = b.key; } planMonth = monthOffset(from, b.date); rerender(); } }, // adds to (or drops from) your plan; it used to replace the whole plan
             h("div", { class: "row" }, h("b", { class: "d" }, dayLabel(b.date)), chip(b.safe ? "good" : "bad", b.safe ? "safe" : "risky")),
             b.lowest != null ? h("div", { class: "low" }, "Lowest after ", h("b", { style: `color:var(--${b.safe ? "good" : "bad"})` }, `${b.lowest.toFixed(0)}%`)) : null,
             h("div", { class: "brk" }, h("span", { class: "sub" }, plural(b.classes, "class")), UI.breakTag(b.breakDays) ? chip("mute", ...UI.breakTag(b.breakDays)) : null),
@@ -559,7 +560,7 @@
                 past || r.reachable ? null : h("div", { class: "sub" }, `Best case ${Math.floor(r.bestCase)}%`)),
               h("span", { class: "rr" }, !proj ? h("span", { class: "p", style: `color:var(--${tone(r.pct, cLinePct)})` }, `${r.pct.toFixed(0)}%`) : h("span", { class: "pa" }, nowTo(r, cLinePct, 1)), budChip(r, cLinePct))))),
       ].filter(Boolean);
-      if (planSel.size) {
+      if (sel.size) {
         out.push(acc({ title: `Bunk budget till ${examName}`, icon: "gauge", tone: "warn", sub: !bud.reachable ? "Out of reach" : cr.course ? [`Every course can bunk ${bud.spare.n} more`, sep(), bud.spare.row ? `${bud.spare.row.code || bud.spare.row.name} is tightest` : "none matched"] : [`Can bunk ${o.budget} more`, sep(), `till ${dayLabel(bud.end)}`], open: accOpen.has("budget"), key: "acc-budget",
           ontoggle: (v) => { v ? accOpen.add("budget") : accOpen.delete("budget"); } }, rows));
       } else {
@@ -680,7 +681,7 @@
     if (A.open) growBars = false;
     body.replaceChildren(...[tab === "plan" ? planView(eff, threshold, t) : overviewView(eff, threshold, t)].flat(Infinity).filter((x) => x != null && x !== false)); // views return arrays
     lastPicked = null;
-    persistPlan(); // after planView has clipped the selection
+    persistPlan();
     placeThumb(shell.tabsBox, "tabs");
     if (focusKey) restoreFocus(focusKey);
     if (drawerTour?.active) drawerTour.refresh();
@@ -719,6 +720,7 @@
       ],
       onEnd: async (completed) => {
         absTour = null;
+        if (route() !== "absall") { await store.set({ setup: null }); return; } // ended because the page changed: don't pull them back
         if (absMark) { absMark = false; drawAbsBody(); }
         const cur = await store.get({ tour: {} });
         await store.set({ tour: { ...cur.tour, marks: true }, setup: done || completed ? { s: "plan", at: Date.now() } : null });
@@ -758,7 +760,9 @@
           { label: "Bidbidi bro, I'll only see", sub: "Close this and look around", run: () => { tab = "overview"; if (attOpen) setOpen(false); else rerender(); } },
         ] },
       ],
-      onEnd: () => { planTour = null; if (demo && planSel.has(demo) && planSel.get(demo) === null) { planSel.delete(demo); rerender(); } },
+      // The demo day was only there to show the ticks: always drop it (planSel was empty before it). Not only when it is still null: today
+      // is stored as a list of the periods left (pruneToday), so that check missed it and the tour's pick stayed saved as a real plan.
+      onEnd: () => { planTour = null; if (demo && planSel.has(demo)) { planSel.delete(demo); demo = null; if (route() === "att") rerender(); else persistPlan(); } }, // ended by a page change: save without drawing the drawer there
     });
   }
   let absEmptyAt = 0;
@@ -1114,8 +1118,8 @@
     await renderAbsDrawer();
   }
 
-  // The all-courses list (/main/absence): save its rows for the toolbar popup's summary and show just a pill.
-  // Marking happens on the per-course page, because the marks are stored per course.
+  // The all-courses list (/main/absence): its rows are saved for the popup (absentList) and drawn in the absent drawer, where
+  // hours can be marked too (markAbs files each one under its own course).
   function parseAllAbsences() {
     return [...document.querySelectorAll("main table tbody tr")].map((tr) => {
       const tds = tr.querySelectorAll("td");
@@ -1361,7 +1365,7 @@
     const r = route();
     syncGutter();
     if (r !== lastRoute) { // page changed: clear the old UI, and a drawer left open on the last page shrinks back to its pill
-      if (lastRoute !== null) { absOpen = false; attOpen = false; absShell = null; absCourse = null; shell = null; drawerTour?.end(); tourChecked = false; }
+      if (lastRoute !== null) { absOpen = false; attOpen = false; absShell = null; absCourse = null; shell = null; drawerTour?.end(); absTour?.end(); planTour?.end(); tourChecked = false; } // every tour: its overlay would stay over the next page
       dock?.replaceChildren(); attSig = ""; absSig = ""; ttSig = ""; unreadSince = 0; unreadShown = false; flipBack = null; lastRoute = r;
     }
     if (!r) {

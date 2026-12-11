@@ -236,7 +236,7 @@ function drawAll() {
       h("span", { class: "row" }, stepper(skip, { min: 0, max: 999, label: "classes to skip", key: "skip", onchange: (v) => { skip = v; draw(); } }), h("span", {}, "classes"))),
     skip ? h("p", { class: "sub" }, wi && wi.taken ? `Bunking the next ${plural(wi.taken, "class")}${wi.taken < skip ? " (all that are left)" : ""}, until ${dayLabel(wi.last)}: ` : "Overall would be ", h("b", { class: tone(after, thr) }, `${after.toFixed(2)}%`), wi && wi.taken ? " overall." : ".") : null);
   const overall = h("div", { class: `hero w-${tn}` },
-    h("div", { class: "row" }, h("span", { class: "v", style: `color:var(--${tn})` }, `${op.toFixed(2)}%`), h("span", { class: "sub" }, `${fmt(o.attended)} / ${o.scheduled}h`)),
+    h("div", { class: "row" }, h("span", { class: "v", style: `color:var(--${tn})` }, `${op.toFixed(2)}%`), h("span", { class: "sub" }, `${fmt(o.attended)} / ${fmt(o.scheduled)}h`)),
     bar(op, thr),
     detained.length ? h("p", {}, UI.detain(op) ? UI.vibeLead(op) : null, h("b", {}, plural(detained.length, "course")), ` below ${UI.DETAIN}%.`)
       : low.length ? h("p", {}, h("b", {}, plural(low.length, "course")), ` ${low.length > 1 ? "are" : "is"} below ${thr}%.`) : h("p", {}, UI.vibeLead(op, thr), `All courses are at or above ${thr}%.`),
@@ -309,25 +309,30 @@ function drawAll() {
     acc({ title: "All courses", icon: "list", tone: "pick", sub: skip && wi ? "Arrows show the courses those classes belong to" : `${plural(courses.length, "course")}, including the ones above`, open: accOpen.has("all"), ontoggle: toggleAcc("all") }, courses.map((c) => courseRow(c, thr, t, true))));
 
   // ---- your marks (pending on the portal)
-  const marked = eff.courses.filter((c) => c.scheduled > 0 && (c.excusedHrs || c.goneHrs));
-  const markedHrs = marked.reduce((n, c) => n + (c.excusedHrs || 0) + (c.goneHrs || 0), 0);
-  const pending = marked.length
-    ? acc({ title: "Reclassified absences", icon: "checks", tone: "blue", sub: [`${fmt(markedHrs)}h moved out of absent`, sep(), plural(marked.length, "course")], open: accOpen.has("marks"), ontoggle: toggleAcc("marks") },
-        h("div", { class: "sub", style: "padding: 12px 0 4px" }, "Absent hours you reclassified on the portal. The numbers in this popup already count them.",
+  // Every course with marks, including one the portal still shows as 0 / 0 (its marks count in the overall only: extraHrs), plus the
+  // hours in no course (Mentoring and the like: overall.other), so every mark that changes a number can be seen and cleared here.
+  const marked = eff.courses.filter((c) => c.excusedHrs || c.extraHrs || c.goneHrs);
+  const oth = o.other || { excusedHrs: 0 };
+  const markedHrs = marked.reduce((n, c) => n + (c.excusedHrs || 0) + (c.extraHrs || 0) + (c.goneHrs || 0), 0) + oth.excusedHrs;
+  const clearRow = (key) => (confirming.has(`clear:${key}`)
+    ? h("span", {}, h("span", { class: "bad" }, "Clear marks? "), h("button", { class: "link", onclick: () => { confirming.delete(`clear:${key}`); delete D.excused[viewSem][key]; save({ excused: D.excused }); } }, "yes"), sep(), h("button", { class: "link", onclick: () => { confirming.delete(`clear:${key}`); draw(); } }, "no"))
+    : h("button", { class: "link", onclick: () => { confirming.add(`clear:${key}`); draw(); } }, "clear"));
+  const hrsText = (x) => [[x.later, "later"], [x.cc, "co-curricular"], [x.med, "medical"]].filter(([n]) => n).map(([n, w]) => `${fmt(n)}h ${w}`).join(", ");
+  const pending = marked.length || oth.excusedHrs
+    ? acc({ title: "Reclassified absences", icon: "checks", tone: "blue", sub: [`${fmt(markedHrs)}h moved out of absent`, sep(), plural(marked.length + (oth.excusedHrs ? 1 : 0), "course")], open: accOpen.has("marks"), ontoggle: toggleAcc("marks") },
+        h("div", { class: "sub", style: "padding: 12px 0 4px" }, "Absent hours you marked on Absence Details. The numbers in this popup already count them.",
           h("div", { style: "margin-top:6px" }, "Overall: ", h("b", { class: tone(op, thr) }, `${op.toFixed(2)}%`), ` with your marks, ${portalPct.toFixed(2)}% on the portal`)),
         marked.map((c) => {
-          const parts = [[c.laterHrs, "later"], [c.ccHrs, "co-curricular"], [c.medHrs, "medical"]].filter(([x]) => x).map(([x, n]) => `${fmt(x)}h ${n}`);
-          const key = `clear:${c.key}`;
+          const parts = hrsText({ later: c.laterHrs + c.extra.later, cc: c.ccHrs + c.extra.cc, med: c.medHrs + c.extra.med });
           return h("div", { class: "it2" },
-            h("div", { class: "row" }, h("span", {}, h("b", { title: c.code || "" }, c.name || c.code)), c.excusedHrs
-              ? confirming.has(key)
-                ? h("span", {}, h("span", { class: "bad" }, "Clear marks? "), h("button", { class: "link", onclick: () => { confirming.delete(key); delete D.excused[viewSem][c.key]; save({ excused: D.excused }); } }, "yes"), sep(), h("button", { class: "link", onclick: () => { confirming.delete(key); draw(); } }, "no"))
-                : h("button", { class: "link", onclick: () => { confirming.add(key); draw(); } }, "clear")
-              : null),
-            parts.length ? h("div", { class: "sub" }, parts.join(", "), c.excusedHrs ? [sep(), `${pc(effP.courses.find((x) => x.key === c.key) || c).toFixed(1)}% → `, h("b", { class: tone(pc(c), thr) }, `${pc(c).toFixed(1)}%`)] : null) : null,
+            h("div", { class: "row" }, h("span", {}, h("b", { title: c.code || "" }, c.name || c.code)), c.excusedHrs || c.extraHrs ? clearRow(c.key) : null),
+            parts ? h("div", { class: "sub" }, parts, c.excusedHrs && c.scheduled > 0 ? [sep(), `${pc(effP.courses.find((x) => x.key === c.key) || c).toFixed(1)}% → `, h("b", { class: tone(pc(c), thr) }, `${pc(c).toFixed(1)}%`)] : null) : null,
+            c.extraHrs ? h("div", { class: "sub" }, `${fmt(c.extraHrs)}h the portal hasn't added to this course yet: counted in the overall only`) : null,
             c.goneHrs ? h("div", { class: "sub warn" }, `${fmt(c.goneHrs)}h updated on the portal: open its View Details and press Confirm present.`) : null,
             c.staleMarks ? h("div", { class: "sub warn" }, "The portal shows fewer absent hours than when you marked: open its View Details to check") : null);
         }),
+        oth.excusedHrs ? h("div", { class: "it2" }, h("div", { class: "row" }, h("span", {}, h("b", {}, "Not in any course")), clearRow(Calc.OTHER)),
+          h("div", { class: "sub" }, `${hrsText(oth)}: Mentoring and the like, counted in the overall only`)) : null,
         eff.overall.goneHrs ? openBtn("Open CUE to confirm") : null)
     : null;
 

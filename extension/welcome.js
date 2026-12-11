@@ -106,7 +106,6 @@ if (location.hash === "#support" && A.upi) $("[data-qr]").showModal();
 })();
 
 // Report options -> github.com/<repo>/issues/new with the type, version and safe diagnostics filled in. The extension sends nothing itself.
-const WHERE = { Bug: "A page looks wrong or the pill is missing", "Wrong number": "Which number, and what the portal shows", "Feature idea": "What you wish it did" };
 const form = $("[data-report]");
 form.addEventListener("submit", async (e) => {
   e.preventDefault();

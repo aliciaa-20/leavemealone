@@ -8,7 +8,8 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
   // When it was installed, for the popup's review ask (2 days, 1 week, 2 weeks after). Someone updating from before 1.0.4 counts from now.
   chrome.storage.local.get({ installedAt: null }, (d) => { if (!d.installedAt) chrome.storage.local.set({ installedAt: Date.now() }); });
-  chrome.alarms.create("daily-check", { periodInMinutes: 24 * 60, delayInMinutes: 1 });
+  // Only when there isn't one: re-creating it on every update (and every reload while developing) fired the alert a minute later each time.
+  chrome.alarms.get("daily-check", (al) => { if (!al) chrome.alarms.create("daily-check", { periodInMinutes: 24 * 60, delayInMinutes: 1 }); });
   // Timetables saved before 0.5.0 could keep weekdays from an older semester. Drop them once; the tour asks for a fresh one.
   chrome.storage.local.get({ ttSchema: 0 }, (d) => {
     if (d.ttSchema >= 2) return;

@@ -360,7 +360,7 @@ const UI = (() => {
     const title = h("div", { class: "h3" });
     const text = h("p", { class: "sub" });
     const lead = h("div", { class: "tour-lead" }); // a step's optional opener above its title (the branding on the welcome step)
-    const extra = h("div", { class: "tour-body" }); // a step's optional control (the minimum stepper), under its text
+    const extra = h("div", { class: "tour-body" }); // a step's optional control (the minimum slider) or its choices, under its text
     const back = h("button", { class: "btn sm", onclick: () => go(-1) }, "Back");
     const advance = () => { const a = steps[i]?.next; if (a) { end(true); a.run(); } else go(1); };
     const next = h("button", { class: "btn solid sm", onclick: advance }, "Next");
@@ -467,5 +467,5 @@ const UI = (() => {
     return { refresh: place, end: () => end(false), get active() { return live; } };
   };
 
-  return { h, diag, eseFlag, semRank, semOrder, DETAIN, detain, STEADY, SUSEGAD, vibeTag, vibeLead, tipOn, tour, absentSummary, absentDays, daySeg, hrsOf, plural, fmt, tone, dayLabel, niceDate, nicePeriod, startTime, ico, sep, chip, bar, TAGLINE, mustText, breakTag, ABOUT, placeThumb, tween, pills, stepper, slider, toggle, acc };
+  return { h, diag, eseFlag, semOrder, DETAIN, detain, STEADY, SUSEGAD, vibeTag, vibeLead, tipOn, tour, absentSummary, absentDays, hrsOf, plural, fmt, tone, dayLabel, niceDate, nicePeriod, startTime, ico, sep, chip, bar, TAGLINE, mustText, breakTag, ABOUT, placeThumb, tween, pills, stepper, slider, toggle, acc };
 })();

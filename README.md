@@ -18,7 +18,7 @@ Nothing leaves your browser, and it's completely free (unless you feel generous 
 3. Click **Load unpacked** and choose that folder.
 4. To update later: download the ZIP again, replace the folder, and press the reload icon on the extension's card.
 
-**First run:** log in to the CUE portal and open **Attendance**. A small pill with your percentage appears at the bottom right; click it. The quick tour starts, and its last step opens your Timetable once so the extension has everything it needs.
+**First run:** log in to the CUE portal and open **Attendance**. The extension opens Course Overview, a small pill with your percentage appears at the bottom right, and a short tour starts. It asks for your minimum, then opens your Timetable and Absence Details once so the extension has everything it needs. Takes about 2 minutes.
 
 ## What it does
 

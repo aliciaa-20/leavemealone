@@ -304,10 +304,6 @@ svg.ic { width: 16px; height: 16px; flex: none; }
 .seg .c.on { background: var(--gold); color: var(--ongold); }
 .seg .m.on { background: var(--blue); color: var(--on-blue); }
 .seg .l.on { background: var(--good); color: var(--on-good); }
-.seg.lockd button { cursor: not-allowed; }
-.seg.lockd button:not(.on) { opacity: .35; }
-.lk { width: 12px; height: 12px; vertical-align: -1px; color: var(--mute); }
-.actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s4); align-items: center; }
 
 /* ---- put a bunk: calendar ---- */
 .cardcal { padding: var(--s4); }
@@ -544,7 +540,6 @@ body.cue .hero .v { font-size: 44px; }
 /* ---- popup settings: grouped so it reads as short blocks, not one long list ---- */
 .setgrp-t { font: 600 var(--t12) var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); padding: var(--s4) 0 0; }
 .setgrp-t + .it2 { border-top: 0; padding-top: var(--s2); }
-.setnote { padding: 0 0 var(--s2); }
 .stale { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s3); padding: var(--s3); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--r-card); background: color-mix(in srgb, var(--warn) 8%, transparent); font-size: var(--t13); line-height: 1.4; }
 .stale .btn { flex: none; }
 .eseflag { margin: 2px 0 6px; font-weight: 600; font-size: var(--t13); text-decoration: underline wavy color-mix(in srgb, var(--bad) 70%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 4px; } /* the red line under a below-85 ESE target */
@@ -564,8 +559,6 @@ body.cue .hero .v { font-size: 44px; }
 /* header summary of the absent drawer: items wrap whole (no dangling separator), and long labels beside a number wrap above it */
 .sumline { display: flex; flex-wrap: wrap; gap: 0 var(--s3); }
 .sumline .sep { display: none; }
-.nw { white-space: nowrap; }
-.sub .lockg { display: block; } /* "Set by portal" always sits on its own line under type and hours */
 .it2.main > .row { flex-wrap: wrap; row-gap: var(--s1); }
 .it2.main > .row > :first-child { flex: none; white-space: nowrap; }
 .it2.main > .row > :last-child { margin-left: auto; }
@@ -615,7 +608,6 @@ body.cue .hero .v { font-size: 44px; }
 .hero .whatif { padding-top: var(--s4); }
 .hero + .btn.cta { margin-top: var(--s1); } /* Plan on CUE: 12px from the what-if row above and the exam tiles below */
 .btn.cta + div > .exam:first-child { margin-top: var(--s3); }
-.setnote > div + div { margin-top: var(--s1); }
 /* Settings: a fixed value in the stepper's place, and the slang tags as a 2x2 grid of the real tags */
 .fixedv { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 32px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--well); box-shadow: var(--in-well); font: 500 var(--t15) var(--font-head); color: var(--mute); }
 .tagrow { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: var(--s2) 0 var(--s3); }
